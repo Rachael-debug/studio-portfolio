@@ -1,0 +1,107 @@
+# Rachael Akinfoyewa · Studio portfolio
+
+A portfolio site set inside a 3D designer's studio. Built with Next.js, React Three Fiber and Three.js.
+Click the monitor (work), the photos on the string lights (a project each), the poster (about), the sticky-note board (process) or the calendar (contact), and the camera flies over.
+
+## Run it
+
+You need Node.js 20 or newer.
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. Deep links work: `/#work`, `/#about`, `/#process`, `/#contact`.
+
+## Make it yours
+
+Almost everything you'd change is in **`lib/content.ts`**:
+
+- `OWNER`: name, role, email, the lines on the poster
+- `PROJECTS`: title, meta line, description, tags, live link, screenshot and fallback colour for each project. The monitor and the polaroids redraw from these. **The descriptions are drafts; rewrite them in your own words.**
+- `POLAROIDS`: which projects hang on the string lights
+- `ABOUT`, `PROCESS`, `NOTES` (sticky notes), `CALENDAR` (month and the circled / crossed-out days)
+- `VIEWS`: camera stops. `p` is where the camera stands, `t` is what it looks at, `s` nudges it sideways on wide screens so the object clears the text panel
+
+The panel text is in `components/Portfolio.tsx`; colours and layout are in `app/globals.css`.
+
+## Project screenshots
+
+Right now `image` points at the screenshots on builtbyiyanu.vercel.app. That works, but those filenames
+change every time that site is rebuilt, and the PNGs are large (about 0.7 MB each). Before launch:
+
+1. Copy the screenshots from your old portfolio's `src/assets/` into `public/projects/`.
+2. Shrink them to about 1200 px wide WebP (Squoosh.app does it in the browser).
+3. Point each `image` at the local file, e.g. `image: '/projects/lafiamoms.webp'`.
+
+If an image can't load, the monitor and polaroid fall back to a coloured card with the project name.
+
+## The studio atmosphere
+
+In the Blender room (default), the window, blinds, lamp, rug, chair and plants are built in
+`blender/build_studio.py`, and their light is baked. The code-built fallback room has the same
+pieces in `components/scene/Atmosphere.tsx` and `Plants.tsx`, lit live.
+Colours: the UI accent is your brand yellow (`--accent` in `globals.css`); headings use Tektur, like your current site.
+
+## How it's put together
+
+```
+app/
+  layout.tsx           fonts, page title
+  page.tsx             renders <Portfolio />
+  globals.css
+components/
+  Portfolio.tsx        header, nav, text panel, tooltip; loads the 3D scene in the browser only
+  scene/
+    Studio.tsx         the <Canvas>; switches between the Blender room and the code-built room
+    Room.tsx           walls, desk, monitor, laptop, poster, shelves, calendar, board, lights
+    Plants.tsx         ivy leaves and grass, as instanced meshes (thousands of leaves, 2 draw calls)
+    CameraRig.tsx      camera moves between VIEWS, with a small arc and mouse parallax
+    helpers.tsx        <Box>, <Cyl>, useCanvasTexture(), <Hotspot> (hover label + click to fly)
+    StudioContext.tsx  shares the current view / project with the scene
+    Atmosphere.tsx     window-blind light, string lights + polaroids, desk lamp, rug, chair, desk clutter
+    StudioModel.tsx    loads the baked Blender room (public/models/studio.glb)
+    Overlays.tsx       your content drawn on top of the Blender room
+lib/
+  content.ts           your content
+  draw.ts              2D canvas drawings used as textures (screen, polaroids, poster, calendar, notes, rug, floor)
+```
+
+Objects are built from simple boxes and cylinders so the whole thing works with no 3D files.
+Text on the poster, monitor, calendar and notes is drawn on a 2D canvas and used as a texture,
+so it updates from `content.ts`.
+
+## The Blender model
+
+The room is built and lit in Blender by **`blender/build_studio.py`**, which exports
+`public/models/studio.glb`. Lighting (window sun through the blinds, desk lamp, string lights,
+soft bounce light) is baked into the textures, so the browser shows it with no lighting
+work at all; it stays fast on phones.
+
+```bash
+# needs Blender 4.2+ (or: pip install bpy)
+blender -b -P blender/build_studio.py -- --preview            # quick render to blender/out/preview.png
+blender -b -P blender/build_studio.py -- --bake --save        # bake + export the .glb (+ studio.blend to open)
+blender -b -P blender/build_studio.py -- --bake --samples 256 --res 4096   # higher quality, slower
+```
+
+- Change furniture, colours or lights in the script, re-run `--bake`, commit the new `.glb`.
+- `--save` writes `blender/out/studio.blend` so you can open the scene in Blender and look around.
+- Your content (monitor, laptop screen, poster print, calendar, sticky notes, photos, sketchbook page)
+  is **not** in the model. It's drawn on top by `components/scene/Overlays.tsx` from `lib/content.ts`,
+  so editing content never needs Blender.
+- `USE_BAKED_MODEL` in `components/scene/Studio.tsx` switches between the Blender room and the
+  code-built room. If the model ever fails to load, the code-built room appears automatically.
+- The room uses the same coordinates as the site (metres; left wall z = 0, right wall x = 1.6,
+  desk top y = 0.75), so the camera stops in `VIEWS` line up with both.
+
+blender/
+  build_studio.py      builds, bakes and exports the room
+public/models/
+  studio.glb           the exported room
+
+## Deploy
+
+On vercel.com: **Add New → Project → import this repo → Deploy**. No settings needed;
+Vercel detects Next.js. Every push to `main` redeploys.

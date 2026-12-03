@@ -1,0 +1,8 @@
+node_modules
+.next
+next-env.d.ts
+*.tsbuildinfo
+.env*
+blender/out/
+blender/textures/
+__pycache__/
