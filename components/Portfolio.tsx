@@ -285,7 +285,7 @@ export default function Portfolio() {
           <section>
             <p className="mute">{p.meta}</p>
             <h2>{p.title}</h2>
-            {/* maadded icons to contact */}
+            {/* <p>{p.text}</p> */}
             <ul className="tags">{p.tags.map((t) => <li key={t}>{t}</li>)}</ul>
             {/* <p className="mute">{p.embed === false ? 'Screenshot shown.' : "That's the live site on the screen. Scroll and click around in it."}</p> */}
             <p><a className="link" href={p.url} target="_blank" rel="noreferrer">Open it full size ↗</a></p>
