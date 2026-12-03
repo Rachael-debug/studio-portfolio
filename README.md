@@ -78,12 +78,17 @@ In the Work view the monitor plays a browser-style loading animation while the c
 site loads in an iframe laid over it
 (`LiveSite` in `Overlays.tsx`), scaled to the screen every frame, so visitors can scroll and click it.
 The current project's site loads as soon as the studio is ready and stays on the monitor in every view.
-Each frame it is warped onto the monitor's four on-screen corners (a CSS perspective transform), so it
-matches the screen from any angle. Outside Work it's view-only, so a click opens Work. Because the
-site is a page layer, it can't be tucked behind 3D objects: if something stands in front of the screen,
-the drawn screen shows instead (`LiveSite` in `Overlays.tsx`). All nine sites allowed
-embedding when this was built; if one later adds `X-Frame-Options` or a `frame-ancestors` policy,
-set `embed: false` for it.
+It's done as a cut-out (`LiveSite` and `MonitorScreen` in `Overlays.tsx`):
+
+1. The site's iframe sits *behind* the 3D canvas and is warped each frame onto the monitor screen's
+   four on-screen corners (a CSS perspective transform).
+2. The 3D scene draws a fully transparent patch exactly where the screen is, so the site shows through.
+   The 3D monitor frames it, so the edges always match the bezel, and anything in front of the screen
+   (the chair, dust, light) still draws over it. A faint glass reflection is drawn on top.
+3. In Work, when the pointer is over the screen, the canvas lets clicks and scrolling through to the site.
+
+Anything drawn additively over the screen must write alpha 0 (see the beam and dust shaders in
+`Ambience.tsx`), or it seals the cut-out.
 
 ## The studio atmosphere
 

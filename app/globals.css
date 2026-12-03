@@ -42,7 +42,7 @@ body {
 
 /* the scene fills the window */
 .stage { position: absolute; inset: 0; overflow: hidden; background: #241f1b; }
-.stage canvas { display: block; }
+.stage canvas { display: block; position: relative; z-index: 1; } /* above the live site layer */
 .load { position: absolute; inset: 0; display: grid; place-items: center; color: var(--mute); font-size: 15px; }
 
 /* floating header */

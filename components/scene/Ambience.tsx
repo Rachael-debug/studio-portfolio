@@ -80,7 +80,7 @@ function SunBeam() {
         float near = smoothstep(0.6, 1.8, distance(vWorld, cameraPosition));
         float shimmer = 0.85 + 0.15 * sin(uTime * 0.7 + vWorld.y * 4.0 + vWorld.z * 2.0);
         float a = lit * fade * near * shimmer * uStrength * 0.03;
-        gl_FragColor = vec4(uColor * a, 1.0);
+        gl_FragColor = vec4(uColor * a, 0.0); // add light only; alpha 0 keeps the monitor cut-out see-through
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
   }), []);
@@ -142,7 +142,7 @@ function Dust({ count }: { count: number }) {
       void main() {
         float r = length(gl_PointCoord - 0.5);
         float a = smoothstep(0.5, 0.0, r) * vLit * uStrength;
-        gl_FragColor = vec4(uColor * a * 1.6, 1.0);
+        gl_FragColor = vec4(uColor * a * 1.6, 0.0);
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
   }), [gl]);
