@@ -3,6 +3,7 @@ import { useGLTF, useTexture } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useMemo } from 'react';
 import * as THREE from 'three';
+import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';
 import { PRESETS, type Preset } from '@/lib/lighting';
 import { useStudio } from './StudioContext';
 
@@ -75,6 +76,9 @@ export function StudioModel({ url = MODEL_URL }: { url?: string }) {
         });
         m.userData.mesh = mesh.name;
         mesh.material = m;
+        // spatial index so rays (used to check what's in front of the monitor) stay fast
+        mesh.geometry.boundsTree = new MeshBVH(mesh.geometry);
+        mesh.raycast = acceleratedRaycast;
         out.push(m);
         old.map?.dispose();
         old.dispose();

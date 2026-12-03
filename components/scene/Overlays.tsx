@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { Hotspot, useCanvasTexture, useImage } from './helpers';
@@ -49,19 +49,17 @@ function HitArea({ size, position, rotation }: { size: [number, number]; positio
 }
 
 /*
-  The live website on the monitor, done as a "cut-out" so it looks like part of the room:
+  The live website, in an iframe drawn over the monitor from any camera angle.
 
-  1. The site (an iframe) sits BEHIND the 3D canvas. Each frame it is warped onto the monitor screen's
-     four on-screen corners with a CSS perspective (homography) transform.
-  2. The 3D scene draws a fully transparent patch exactly where the screen is, so the site shows through.
-     Because the 3D monitor frames it, the edges always line up with the bezel, and anything in front of
-     the screen (the chair, dust, glow) still draws over it.
-  3. A faint glass reflection is drawn over the screen in 3D.
-  4. In Work, when the pointer is over the screen, the canvas lets clicks and scrolling through to the site.
-  The site loads once the studio is ready and stays loaded, so Work opens with it already there.
+  Each frame the monitor screen's four corners are projected to the page, and the iframe is warped onto
+  them with a CSS perspective (homography) transform, so it matches the screen whether you look at it
+  straight on (Work) or from across the room (Studio). The site loads once the studio is ready and stays
+  loaded. Outside Work it is view-only, so a click goes through to the 3D monitor and opens Work.
+  The iframe is a page layer, so it can't be hidden behind 3D objects; when something stands between the
+  camera and the screen (the chair, on some phone views), the drawn screen is shown instead.
 */
 const SITE_W = 1280, SITE_H = 612;
-const SCREEN_CENTER: V3 = [-0.3, 1.17, 0.2158];
+const SCREEN_CENTER: V3 = [-0.3, 1.17, 0.2162];
 const SCREEN_W = 0.92, SCREEN_H = 0.44;
 
 // projective transform that maps the rectangle (0,0)-(w,h) onto four points (from "CSS3D quad mapping")
@@ -75,69 +73,62 @@ function quadMatrix(w: number, h: number, dst: number[]) {
   for (let i = 0; i < 9; i++) t[i] /= t[8];
   return `matrix3d(${t[0]},${t[3]},0,${t[6]},${t[1]},${t[4]},0,${t[7]},0,0,1,0,${t[2]},${t[5]},0,${t[8]})`;
 }
-// is point (x, y) inside the convex quad given as [x0,y0, x1,y1, x2,y2, x3,y3]?
-function inQuad(x: number, y: number, q: number[]) {
-  let sign = 0;
-  for (let i = 0; i < 4; i++) {
-    const x1 = q[i * 2], y1 = q[i * 2 + 1], x2 = q[((i + 1) % 4) * 2], y2 = q[((i + 1) % 4) * 2 + 1];
-    const c = Math.sign((x2 - x1) * (y - y1) - (y2 - y1) * (x - x1));
-    if (c !== 0) { if (sign === 0) sign = c; else if (c !== sign) return false; }
-  }
-  return true;
-}
 
-type Live = { shown: boolean; quad: number[] };
-
-function LiveSite({ loaded, onLoad, live }: { loaded: boolean; onLoad: () => void; live: React.MutableRefObject<Live> }) {
+function LiveSite({ loaded, onLoad, visibleRef }: { loaded: boolean; onLoad: () => void; visibleRef: React.MutableRefObject<boolean> }) {
   const { view, project, phase } = useStudio();
   const p = PROJECTS[project];
   const inner = useRef<HTMLDivElement>(null);
-  const { gl } = useThree();
   const corners = useMemo(() => {
     const [cx, cy, cz] = SCREEN_CENTER, hw = SCREEN_W / 2, hh = SCREEN_H / 2;
     return [[cx - hw, cy + hh, cz], [cx + hw, cy + hh, cz], [cx + hw, cy - hh, cz], [cx - hw, cy - hh, cz]].map((c) => new THREE.Vector3(...c));
   }, []);
+  // points across the screen used to check whether anything stands in front of it
+  const samples = useMemo(() => {
+    const out: THREE.Vector3[] = [];
+    for (const fx of [-0.42, 0, 0.42]) for (const fy of [-0.4, 0, 0.4]) out.push(new THREE.Vector3(SCREEN_CENTER[0] + fx * SCREEN_W, SCREEN_CENTER[1] + fy * SCREEN_H, SCREEN_CENTER[2]));
+    return out;
+  }, []);
   const tmp = useMemo(() => new THREE.Vector3(), []);
-  const active = phase === 'ready' && p.embed !== false;
+  const ray = useMemo(() => { const r = new THREE.Raycaster(); (r as THREE.Raycaster & { firstHitOnly?: boolean }).firstHitOnly = true; return r; }, []);
+  const occlusion = useRef({ at: 0, blocked: false, cam: new THREE.Vector3(1e9, 0, 0) });
 
-  useFrame(({ camera, size }) => {
+  useFrame(({ camera, size, scene }) => {
     const el = inner.current;
+    if (!el) return;
+    // in front of the screen at all?
     const facing = camera.position.z > SCREEN_CENTER[2] + 0.02;
-    const q: number[] = [];
+    const px: number[] = [];
     let behind = false;
     for (const c of corners) {
       tmp.copy(c).project(camera);
       if (tmp.z > 1 || tmp.z < -1) behind = true;
-      q.push(((tmp.x + 1) / 2) * size.width, ((1 - tmp.y) / 2) * size.height);
+      px.push(((tmp.x + 1) / 2) * size.width, ((1 - tmp.y) / 2) * size.height);
     }
-    const shown = active && loaded && facing && !behind;
-    live.current.shown = shown;
-    live.current.quad = q;
-    if (!el) return;
-    el.style.visibility = facing && !behind ? 'visible' : 'hidden';
-    if (facing && !behind) el.style.transform = quadMatrix(SITE_W, SITE_H, q);
-  }, -0.5); // after the camera (-1), before rendering
+    // anything between the camera and the screen? (checked a few times a second, or when the camera moves)
+    const o = occlusion.current, now = performance.now();
+    if (now - o.at > 250 || o.cam.distanceToSquared(camera.position) > 1e-4) {
+      o.at = now;
+      o.cam.copy(camera.position);
+      const blockers = ['baked_desk', 'baked_room'].map((n) => scene.getObjectByName(n)).filter(Boolean) as THREE.Object3D[];
+      o.blocked = blockers.length > 0 && samples.some((pt) => {
+        const d = camera.position.distanceTo(pt);
+        ray.set(camera.position, tmp.copy(pt).sub(camera.position).normalize());
+        ray.far = d - 0.01;
+        return ray.intersectObjects(blockers, false).length > 0;
+      });
+    }
+    const show = facing && !behind && !o.blocked;
+    visibleRef.current = show && loaded;
+    el.style.visibility = show ? 'visible' : 'hidden';
+    el.style.pointerEvents = show && view === 'work' ? 'auto' : 'none';
+    if (show) el.style.transform = quadMatrix(SITE_W, SITE_H, px);
+  });
 
-  // In Work, let the pointer through the canvas to the site whenever it's over the screen.
-  useEffect(() => {
-    const canvas = gl.domElement;
-    const host = canvas.parentElement?.parentElement ?? canvas.parentElement!;
-    const onMove = (e: PointerEvent) => {
-      const r = canvas.getBoundingClientRect();
-      const over = view === 'work' && live.current.shown && inQuad(e.clientX - r.left, e.clientY - r.top, live.current.quad);
-      canvas.style.pointerEvents = over ? 'none' : 'auto';
-    };
-    host.addEventListener('pointermove', onMove);
-    document.addEventListener('pointermove', onMove);
-    if (view !== 'work') canvas.style.pointerEvents = 'auto';
-    return () => { host.removeEventListener('pointermove', onMove); document.removeEventListener('pointermove', onMove); canvas.style.pointerEvents = 'auto'; };
-  }, [gl, view, live]);
-
-  if (!active) return null;
+  if (phase !== 'ready' || p.embed === false) return null;
   return (
-    <Html calculatePosition={() => [0, 0]} zIndexRange={[0, 0]} prepend>
-      <div style={{ width: 0, height: 0 }}>
-        <div ref={inner} style={{ position: 'absolute', left: 0, top: 0, width: SITE_W, height: SITE_H, transformOrigin: '0 0', visibility: 'hidden', background: '#0d0e10' }}>
+    <Html calculatePosition={() => [0, 0]} zIndexRange={[10, 0]}>
+      <div style={{ width: 0, height: 0, pointerEvents: 'none' }}>
+        <div ref={inner} style={{ position: 'absolute', left: 0, top: 0, width: SITE_W, height: SITE_H, transformOrigin: '0 0', visibility: 'hidden', pointerEvents: 'none' }}>
           <iframe
             key={p.url}
             src={p.url}
@@ -145,7 +136,7 @@ function LiveSite({ loaded, onLoad, live }: { loaded: boolean; onLoad: () => voi
             width={SITE_W}
             height={SITE_H}
             onLoad={onLoad}
-            style={{ display: 'block', border: 0, background: '#fff' }}
+            style={{ display: 'block', border: 0, background: '#fff', opacity: loaded ? 1 : 0, transition: 'opacity .4s' }}
           />
         </div>
       </div>
@@ -153,44 +144,16 @@ function LiveSite({ loaded, onLoad, live }: { loaded: boolean; onLoad: () => voi
   );
 }
 
-/* A transparent patch the size of the screen: where it's drawn, the site behind the canvas shows through. */
-const holeMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, blending: THREE.NoBlending, toneMapped: false });
-
-/* Faint reflection on the screen glass; shifts a little with the viewing angle. */
-const glassMat = new THREE.ShaderMaterial({
-  uniforms: { uTint: { value: new THREE.Color(1, 0.95, 0.88) } },
-  vertexShader: /* glsl */ `
-    varying vec2 vUv; varying vec3 vView;
-    void main() {
-      vUv = uv;
-      vec4 w = modelMatrix * vec4(position, 1.0);
-      vView = normalize(cameraPosition - w.xyz);
-      gl_Position = projectionMatrix * viewMatrix * w;
-    }`,
-  fragmentShader: /* glsl */ `
-    uniform vec3 uTint; varying vec2 vUv; varying vec3 vView;
-    void main() {
-      float sweep = vUv.x * 0.8 + vUv.y + vView.x * 0.6;
-      float band = smoothstep(0.55, 0.75, sweep) * (1.0 - smoothstep(0.85, 1.15, sweep));
-      float fres = pow(1.0 - clamp(vView.z, 0.0, 1.0), 2.0);
-      float edge = smoothstep(0.0, 0.03, vUv.x) * smoothstep(0.0, 0.03, vUv.y) * smoothstep(0.0, 0.03, 1.0 - vUv.x) * smoothstep(0.0, 0.03, 1.0 - vUv.y);
-      float a = (0.045 * band + 0.10 * fres) * edge + (1.0 - edge) * 0.25;
-      gl_FragColor = vec4(uTint * a, a);
-    }`,
-  transparent: true, depthWrite: false, toneMapped: false,
-});
-
 /*
-  The monitor screen. Under the live site it shows the drawn screens: the intro (name typing),
-  a calm "screensaver", or the loading animation in Work while the site loads.
+  The monitor screen. No screenshots: outside the Work view it shows a calm "screensaver" for the
+  current project; in the Work view it plays a browser-style loading animation until the live site
+  has loaded over it.
 */
 function MonitorScreen() {
-  const { project, view, phase, introStart, light } = useStudio();
+  const { project, view, phase, introStart } = useStudio();
   const p = PROJECTS[project];
   const [loaded, setLoaded] = useState(false);
-  const live = useRef<Live>({ shown: false, quad: [] });
-  const hole = useRef<THREE.Mesh>(null);
-  const glass = useRef<THREE.Mesh>(null);
+  const liveShown = useRef(false);
   const since = useRef(0);
   useEffect(() => { setLoaded(false); }, [project]);
   useEffect(() => { since.current = performance.now() / 1000; }, [project, view]);
@@ -204,15 +167,10 @@ function MonitorScreen() {
   }, []);
   const last = useRef(0);
   useFrame(() => {
-    if (hole.current) hole.current.visible = live.current.shown;
-    if (glass.current) {
-      glass.current.visible = live.current.shown;
-      (glass.current.material as THREE.ShaderMaterial).uniforms.uTint.value.setRGB(...light.sun).lerp(new THREE.Color(1, 1, 1), 0.5);
-    }
     const now = performance.now() / 1000;
     if (now - last.current < 1 / 30) return; // 30 fps is plenty for a screen
     last.current = now;
-    if (live.current.shown) return; // the live site is showing through
+    if (phase === 'ready' && liveShown.current) return; // the live site covers it
     const g = canvas.getContext('2d')!;
     const t = now - since.current;
     const draw = phase !== 'ready' ? drawIntro(phase === 'intro' ? now - introStart : 0)
@@ -221,20 +179,13 @@ function MonitorScreen() {
     tex.needsUpdate = true;
   });
   useEffect(() => () => tex.dispose(), [tex]);
-  const [cx, cy, cz] = SCREEN_CENTER;
   return (
     <>
       <Hotspot to="work" label="Work">
-        <HitArea size={[0.96, 0.48]} position={[cx, cy, 0.2153]} />
-        <Sheet tex={tex} size={[SCREEN_W, SCREEN_H]} position={[cx, cy, cz]} glow />
+        <HitArea size={[0.96, 0.48]} position={[-0.3, 1.17, 0.2153]} />
+        <Sheet tex={tex} size={[0.92, 0.44]} position={[-0.3, 1.17, 0.2158]} glow />
       </Hotspot>
-      <mesh ref={hole} position={[cx, cy, cz + 0.0003]} material={holeMat} renderOrder={1} visible={false} raycast={() => null}>
-        <planeGeometry args={[SCREEN_W, SCREEN_H]} />
-      </mesh>
-      <mesh ref={glass} position={[cx, cy, cz + 0.0006]} material={glassMat} renderOrder={2} visible={false} raycast={() => null}>
-        <planeGeometry args={[SCREEN_W, SCREEN_H]} />
-      </mesh>
-      <LiveSite loaded={loaded} onLoad={() => setLoaded(true)} live={live} />
+      <LiveSite loaded={loaded} onLoad={() => setLoaded(true)} visibleRef={liveShown} />
     </>
   );
 }
