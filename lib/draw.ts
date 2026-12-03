@@ -356,6 +356,12 @@ export const drawSticky = (text: string, color = '#ffd84a'): Draw => (g, w, h) =
   g.fillStyle = grad;
   g.fillRect(0, 0, w, h);
   g.fillStyle = '#2a2622';
+  if (text.length <= 12) {
+    // short notes (like "Say hi →") read as a label: large and centred
+    g.font = `700 ${Math.round(h * 0.34)}px Caveat, cursive`;
+    g.fillText(text, (w - g.measureText(text).width) / 2, h * 0.6);
+    return;
+  }
   g.font = `600 ${Math.round(w * 0.15)}px Caveat, cursive`;
   wrapText(g, text, w * 0.1, h * 0.27, w * 0.82, w * 0.155);
 };
@@ -373,20 +379,6 @@ export const drawTag = (label: string, kraft: boolean): Draw => (g, w, h) => {
   g.font = `600 ${size}px Inter, sans-serif`;
   while (g.measureText(label).width > w - h * 0.75 && size > 10) { size -= 1; g.font = `600 ${size}px Inter, sans-serif`; }
   g.fillText(label, h * 0.6, h * 0.5 + size * 0.36);
-};
-
-/** Strip of colour chips with their hex codes. */
-export const drawSwatches: Draw = (g, w, h) => {
-  g.fillStyle = '#fbfaf6';
-  g.fillRect(0, 0, w, h);
-  const n = ABOUT.palette.length, cw = (w - 16) / n;
-  ABOUT.palette.forEach((c, i) => {
-    g.fillStyle = c;
-    g.fillRect(8 + i * cw + 3, 8, cw - 6, h * 0.62);
-    g.fillStyle = '#4a443e';
-    g.font = `500 ${Math.round(h * 0.17)}px Inter, sans-serif`;
-    g.fillText(c.toUpperCase(), 8 + i * cw + 6, h - 10);
-  });
 };
 
 /** Round die-cut sticker with a brand mark (or the skill written out if there's no mark). */

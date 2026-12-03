@@ -110,7 +110,7 @@ export default function Portfolio() {
     return () => removeEventListener('pointerdown', onDown);
   }, []);
   // pinboard pieces pop on when About opens (matches the animation timing in Overlays.tsx)
-  useEffect(() => { if (view === 'about' && phase === 'ready') sound.pops(13, 0.35, 0.07); }, [view, phase]);
+  useEffect(() => { if (view === 'about' && phase === 'ready') sound.pops(12, 0.35, 0.07); }, [view, phase]);
   // birds by day, crickets by night
   useEffect(() => {
     const birds = { morning: 1, afternoon: 0.5, evening: 0.15, night: 0 };
@@ -288,7 +288,7 @@ export default function Portfolio() {
             <ul className="tags">{p.tags.map((t) => <li key={t}>{t}</li>)}</ul>
             <p className="mute">{p.embed === false ? 'Screenshot shown.' : "That's the live site on the screen. Scroll and click around in it."}</p>
             <p><a className="link" href={p.url} target="_blank" rel="noreferrer">Open it full size ↗</a></p>
-            <div className="row">
+            <div className="row pager">
               <button className="btn" onClick={() => step(-1)} aria-label="Previous project">← Prev</button>
               <button className="btn main" onClick={() => step(1)} aria-label="Next project">Next →</button>
               <span className="count">{project + 1} of {PROJECTS.length}</span>

@@ -22,7 +22,7 @@ Almost everything you'd change is in **`lib/content.ts`**:
 - `PROJECTS`: title, meta line, description, tags, live link, screenshot and fallback colour for each project. The monitor and the polaroids redraw from these. **The descriptions are drafts; rewrite them in your own words.**
 - `POLAROIDS`: which projects hang on the string lights
 - `embed`: set `embed: false` on a project whose site refuses to be shown inside another page; the monitor then shows its screenshot
-- `ABOUT`: the pinboard reads `skills` (logo stickers: brand marks come from Simple Icons via `lib/stack.ts`; Adobe asked icon libraries to drop its logos, so Photoshop and Illustrator are written out), `note` (sticky note), `photoCaption` and `palette` (colour chips); your photo is `OWNER.photo`
+- `ABOUT`: the pinboard reads `skills` (logo stickers: brand marks come from Simple Icons via `lib/stack.ts`; Adobe asked icon libraries to drop its logos, so Photoshop and Illustrator are written out), `note` (sticky note) and `photoCaption`; your photo is `OWNER.photo`
 - `ABOUT`, `PROCESS`, `NOTES` (sticky notes), `CALENDAR` (month and the circled / crossed-out days)
 - `VIEWS`: camera stops. `p` is where the camera stands, `t` is what it looks at, `s` nudges it sideways on wide screens so the object clears the text panel
 

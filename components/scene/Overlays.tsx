@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { Hotspot, useCanvasTexture, useImage } from './helpers';
 import { useStudio } from './StudioContext';
 import { ABOUT, OWNER, POLAROIDS, PROJECTS } from '@/lib/content';
-import { drawArt, drawBoard, drawCalendar, drawIdle, drawIntro, drawLaptop, drawLoading, drawNameCard, drawPhoto, drawPolaroid, drawSketchbook, drawSticker, drawSticky, drawSwatches, type Draw } from '@/lib/draw';
+import { drawArt, drawBoard, drawCalendar, drawIdle, drawIntro, drawLaptop, drawLoading, drawNameCard, drawPhoto, drawPolaroid, drawSketchbook, drawSticker, drawSticky, type Draw } from '@/lib/draw';
 import { stackIcon } from '@/lib/stack';
 
 /*
@@ -228,7 +228,9 @@ function Pinboard() {
   const photo = useImage(OWNER.photo);
   const enteredAt = useRef(-100);
   useEffect(() => { if (view === 'about') enteredAt.current = performance.now() / 1000; }, [view]);
-  const tagX = [-0.33, -0.11, 0.11, 0.33];
+  // Tidy grid on a 1 m board: photo + name card on top, the two notes side by side under the card
+  // (lined up with its edges), and the stack stickers in two even rows of four along the bottom.
+  const col = [-0.33, -0.11, 0.11, 0.33];
   return (
     <group>
       {view !== 'about' && (
@@ -236,17 +238,16 @@ function Pinboard() {
           <HitArea size={[1.06, 1.06]} position={[BOARD[0], BOARD[1], BOARD[2] + 0.03]} />
         </Hotspot>
       )}
-      <Piece draw={drawPhoto(photo)} deps={[photo]} px={[300, 360]} size={[0.3, 0.36]} at={[-0.25, 0.17]} tilt={-0.06} order={0} pin="#c9473a" enteredAt={enteredAt} />
-      <Piece draw={drawNameCard} px={[440, 200]} size={[0.44, 0.2]} at={[0.2, 0.3]} tilt={0.025} order={1} pin="#ffd84a" enteredAt={enteredAt} />
-      <Piece draw={drawSticky(ABOUT.note)} px={[256, 256]} size={[0.2, 0.2]} at={[0.27, 0.04]} tilt={0.07} order={2} enteredAt={enteredAt} />
-      <Piece draw={drawSwatches} px={[360, 100]} size={[0.36, 0.1]} at={[-0.25, -0.1]} tilt={-0.02} order={3} pin="#2f8f9a" enteredAt={enteredAt} />
+      <Piece draw={drawPhoto(photo)} deps={[photo]} px={[300, 360]} size={[0.3, 0.36]} at={[-0.25, 0.2]} tilt={-0.03} order={0} pin="#c9473a" enteredAt={enteredAt} />
+      <Piece draw={drawNameCard} px={[440, 200]} size={[0.44, 0.2]} at={[0.2, 0.3]} tilt={0.012} order={1} pin="#ffd84a" enteredAt={enteredAt} />
+      <Piece draw={drawSticky(ABOUT.note)} px={[256, 256]} size={[0.2, 0.2]} at={[0.09, 0.04]} tilt={0.02} order={2} enteredAt={enteredAt} />
+      <Piece draw={drawSticky('Say hi →', '#f59ab5')} px={[230, 166]} size={[0.18, 0.13]} at={[0.33, 0.075]} tilt={-0.025} order={3}
+        enteredAt={enteredAt} onClick={() => go('contact')} label="Contact me" />
       {ABOUT.skills.slice(0, 8).map((skill, i) => (
         <Piece key={skill} draw={drawSticker(skill, stackIcon(skill))} deps={[skill]} px={[200, 200]} size={[0.12, 0.12]}
-          at={[tagX[i % 4] + (i % 2 ? 0.015 : -0.01), i < 4 ? -0.2 : -0.33]} tilt={((i * 37) % 7 - 3) * 0.06}
+          at={[col[i % 4], i < 4 ? -0.2 : -0.37]} tilt={(i % 2 ? 1 : -1) * 0.04}
           order={4 + i} enteredAt={enteredAt} label={skill} shadow={false} />
       ))}
-      <Piece draw={drawSticky('Say hi →', '#f59ab5')} px={[220, 160]} size={[0.16, 0.115]} at={[0.0, -0.445]} tilt={-0.05} order={12}
-        enteredAt={enteredAt} onClick={() => go('contact')} label="Contact me" />
     </group>
   );
 }

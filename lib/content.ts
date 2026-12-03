@@ -161,8 +161,6 @@ export const ABOUT = {
   note: 'Started in graphic design. Now I build what I design.',
   // Caption under your photo.
   photoCaption: "that's me!",
-  // Colour chips on the board: your brand palette.
-  palette: ['#ffd84a', '#1b1a19', '#e6d2c6', '#c97a3d'],
   footnote: 'Frontend engineer, UI/UX designer and graphic designer.',
 };
 
