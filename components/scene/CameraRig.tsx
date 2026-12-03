@@ -30,11 +30,7 @@ export function CameraRig() {
     const aspect = size.width / size.height;
     if (intro && aspect < 0.8) p.sub(t).multiplyScalar(Math.min(4, 1.5 / aspect)).add(t); // whole monitor in frame
     else if (aspect < 0.8 && !isOverview) p.sub(t).multiplyScalar(Math.min(1.8, 0.75 / aspect)).add(t);
-    if (phone && !intro) {
-      // wide shot: tilt the view down rather than lowering the camera, so the chair doesn't block the monitor
-      if (isOverview) t.y -= p.distanceTo(t) * 0.24;
-      else s.y -= p.distanceTo(t) * 0.2;
-    }
+    if (phone && !intro) s.y -= p.distanceTo(t) * 0.2;
     return { p: p.add(s), t: t.add(s) };
   };
 
@@ -85,7 +81,7 @@ export function CameraRig() {
     const amt = view === 'overview' ? 0.18 : 0.025;
     camera.position.set(s.cp.x + par.current.x * amt, s.cp.y + par.current.y * amt * 0.5, s.cp.z);
     camera.lookAt(s.ct);
-  }, -1); // negative priority: runs before the other per-frame updates (and keeps automatic rendering)
+  });
 
   return null;
 }
