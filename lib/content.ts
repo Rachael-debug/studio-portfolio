@@ -64,7 +64,7 @@ export const PROJECTS: Project[] = [
     text: "The live site for Green Emerald's books, with content managed in Sanity CMS so it can be updated without touching code.",
     tags: ['Next.js', 'React', 'TypeScript', 'Tailwind CSS', 'UI/UX', 'GSAP'],
     color: '#1f7a55',
-    url: 'https://www.emeraldbooksng.com/',
+    url: 'https://omahray.vercel.app/',
     image: SHOTS + 'emeraldbooks-011d9dd9.png',
   },
   {
