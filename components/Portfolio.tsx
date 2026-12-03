@@ -1,7 +1,8 @@
 'use client';
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ABOUT, OWNER, PROCESS, PROJECTS, VIEWS, VIEW_ORDER, type ViewId } from '@/lib/content';
+import { formatHour, lightingAt, localHour } from '@/lib/lighting';
 
 // WebGL only runs in the browser, so the scene skips server rendering.
 const Studio = dynamic(() => import('./scene/Studio'), {
@@ -18,6 +19,16 @@ export default function Portfolio() {
   const [fontsReady, setFontsReady] = useState(false);
   const [copied, setCopied] = useState('Copy email');
   const tipRef = useRef<HTMLDivElement>(null);
+  // Lighting follows the visitor's local time; the slider overrides it until "Live" is pressed.
+  const [clock, setClock] = useState(15);
+  const [override, setOverride] = useState<number | null>(null);
+  useEffect(() => {
+    setClock(localHour());
+    const id = setInterval(() => setClock(localHour()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  const hour = override ?? clock;
+  const light = useMemo(() => lightingAt(hour), [hour]);
 
   const go = useCallback((v: ViewId) => {
     setView(v);
@@ -79,7 +90,15 @@ export default function Portfolio() {
       </header>
 
       <div className="stage" onPointerMove={moveTip}>
-        <Studio view={view} project={project} fontsReady={fontsReady} go={go} setHover={setHover} selectProject={setProject} />
+        <Studio view={view} project={project} fontsReady={fontsReady} light={light} go={go} setHover={setHover} selectProject={setProject} />
+        <div className="clock">
+          <label htmlFor="hour">
+            <b>{formatHour(hour)}</b> <span>{light.label}{override === null ? ' · your time' : ''}</span>
+          </label>
+          <input id="hour" type="range" min={0} max={23.75} step={0.25} value={hour} aria-label="Time of day"
+            onChange={(e) => setOverride(Number(e.target.value))} />
+          {override !== null && <button onClick={() => setOverride(null)}>Live</button>}
+        </div>
         <div ref={tipRef} className="tip" style={{ opacity: hover ? 1 : 0 }}>{hover}</div>
       </div>
 

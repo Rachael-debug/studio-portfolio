@@ -388,3 +388,108 @@ export const drawSwatches: Draw = (g, w, h) => {
     g.fillText(c.toUpperCase(), 8 + i * cw + 6, h - 10);
   });
 };
+
+/** Round die-cut sticker with a brand mark (or the skill written out if there's no mark). */
+export const drawSticker = (label: string, icon: { path: string; hex: string } | null): Draw => (g, w, h) => {
+  const r = Math.min(w, h) / 2 - 6;
+  g.clearRect(0, 0, w, h);
+  // white die-cut border with a soft edge
+  g.fillStyle = 'rgba(0,0,0,.18)';
+  g.beginPath(); g.arc(w / 2 + 2, h / 2 + 3, r, 0, 7); g.fill();
+  g.fillStyle = '#fbfaf6';
+  g.beginPath(); g.arc(w / 2, h / 2, r, 0, 7); g.fill();
+  g.fillStyle = '#f1ede4';
+  g.beginPath(); g.arc(w / 2, h / 2, r * 0.86, 0, 7); g.fill();
+  if (icon) {
+    const s = (r * 1.05) / 24;
+    g.save();
+    g.translate(w / 2 - 12 * s, h / 2 - 12 * s);
+    g.scale(s, s);
+    g.fillStyle = '#' + icon.hex;
+    g.fill(new Path2D(icon.path));
+    g.restore();
+  } else {
+    g.fillStyle = '#2a2622';
+    let size = Math.round(r * 0.42);
+    g.font = `700 ${size}px Tektur, "Inter Tight", sans-serif`;
+    while (g.measureText(label).width > r * 1.6 && size > 10) { size -= 1; g.font = `700 ${size}px Tektur, "Inter Tight", sans-serif`; }
+    g.fillText(label, w / 2 - g.measureText(label).width / 2, h / 2 + size * 0.36);
+  }
+};
+
+const host = (url: string) => { try { return new URL(url).host.replace(/^www\./, ''); } catch { return url; } };
+
+/** Browser-style "loading the live preview" animation for the monitor. t = seconds since loading began. */
+export const drawLoading = (p: Project, t: number, blocked: boolean): Draw => (g, w, h) => {
+  g.fillStyle = '#f4f1ec';
+  g.fillRect(0, 0, w, h);
+  // browser chrome
+  g.fillStyle = '#e3ddd4';
+  g.fillRect(0, 0, w, 46);
+  ['#ec6a5e', '#f4bf4f', '#61c554'].forEach((c, i) => { g.fillStyle = c; g.beginPath(); g.arc(24 + i * 22, 23, 7, 0, 7); g.fill(); });
+  g.fillStyle = '#fbfaf6';
+  g.beginPath(); g.roundRect(110, 10, w - 220, 26, 13); g.fill();
+  g.fillStyle = '#6e655b';
+  g.font = '500 15px Inter, sans-serif';
+  const url = host(p.url);
+  const shown = blocked ? url : url.slice(0, Math.min(url.length, Math.floor(t * 28)));
+  g.fillText(shown + (t % 1 < 0.5 && shown.length < url.length ? '|' : ''), 130, 28);
+  // progress bar: eases toward 90% and waits for the page
+  const prog = blocked ? 0 : 1 - Math.exp(-t * 0.9);
+  g.fillStyle = p.color;
+  g.fillRect(0, 44, w * 0.9 * prog, 3);
+  // skeleton page with a moving shimmer
+  const sh = ((t * 0.7) % 1.6) - 0.3;
+  const grad = g.createLinearGradient(w * sh - 200, 0, w * sh + 200, 0);
+  grad.addColorStop(0, '#e6e0d7'); grad.addColorStop(0.5, '#f3efe8'); grad.addColorStop(1, '#e6e0d7');
+  const blocks: [number, number, number, number][] = [
+    [40, 80, w - 80, 40], [40, 150, 420, 34], [40, 196, 360, 18], [40, 224, 300, 18],
+    [40, 272, 150, 44], [w - 470, 150, 430, 250], [40, 360, 200, 16], [40, 386, 260, 16], [40, 412, 220, 16],
+  ];
+  g.fillStyle = grad;
+  blocks.forEach(([x, y, bw, bh]) => { g.beginPath(); g.roundRect(x, y, bw, bh, 8); g.fill(); });
+  // centre badge: spinner + message
+  const cx = w / 2, cy = h / 2 + 10;
+  g.fillStyle = 'rgba(27,26,25,.86)';
+  g.beginPath(); g.roundRect(cx - 190, cy - 54, 380, 108, 18); g.fill();
+  if (!blocked) {
+    g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 6;
+    g.beginPath(); g.arc(cx - 135, cy, 22, 0, 7); g.stroke();
+    g.strokeStyle = '#ffd84a';
+    g.beginPath(); g.arc(cx - 135, cy, 22, t * 5, t * 5 + 1.7); g.stroke();
+  }
+  g.fillStyle = '#fff';
+  g.font = '700 22px Tektur, "Inter Tight", sans-serif';
+  const title = p.title.length > 22 ? p.title.slice(0, 21) + '…' : p.title;
+  g.fillText(title, blocked ? cx - 160 : cx - 95, cy - 6);
+  g.fillStyle = 'rgba(255,255,255,.7)';
+  g.font = '500 16px Inter, sans-serif';
+  const msg = blocked ? 'Preview not available here. Open it full size.'
+    : t > 10 ? 'Taking a while. You can open it full size.'
+    : 'Loading live preview' + '.'.repeat(1 + (Math.floor(t * 2.5) % 3));
+  g.fillText(msg, blocked ? cx - 160 : cx - 95, cy + 22);
+};
+
+/** What the monitor shows outside the Work view: a calm "screensaver" for the current project. */
+export const drawIdle = (p: Project, t: number): Draw => (g, w, h) => {
+  g.fillStyle = '#16181b';
+  g.fillRect(0, 0, w, h);
+  // slow drifting colour glow in the project's colour
+  const x = w * (0.5 + 0.3 * Math.sin(t * 0.25)), y = h * (0.5 + 0.25 * Math.cos(t * 0.19));
+  const grad = g.createRadialGradient(x, y, 10, x, y, w * 0.55);
+  grad.addColorStop(0, p.color); grad.addColorStop(1, 'rgba(22,24,27,0)');
+  g.globalAlpha = 0.55; g.fillStyle = grad; g.fillRect(0, 0, w, h); g.globalAlpha = 1;
+  g.fillStyle = 'rgba(255,255,255,.6)';
+  g.font = '500 20px Inter, sans-serif';
+  g.fillText('Selected work', 56, 92);
+  g.fillStyle = '#fff';
+  g.font = '700 58px Tektur, "Inter Tight", sans-serif';
+  const y2 = wrapText(g, p.title, 56, 170, w - 140, 62);
+  g.fillStyle = 'rgba(255,255,255,.75)';
+  g.font = '500 20px Inter, sans-serif';
+  g.fillText(p.tags.join('  ·  '), 56, y2 + 46);
+  g.fillStyle = '#ffd84a';
+  g.font = '600 20px Inter, sans-serif';
+  g.fillText('Click the screen to open the live preview', 56, h - 56);
+  if (t % 1.2 < 0.7) g.fillRect(56 + g.measureText('Click the screen to open the live preview').width + 8, h - 74, 10, 22);
+};

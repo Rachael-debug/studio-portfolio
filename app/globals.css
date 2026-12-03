@@ -65,3 +65,10 @@ ol.steps span { color: var(--mute); font-size: 15px; }
   .panel { position: static; width: auto; max-height: none; border-radius: 0; border: 0; border-top: 1px solid var(--line); padding: 18px 16px; }
   h1, h2 { font-size: 28px; }
 }
+
+.clock { position: absolute; right: max(16px, 3vw); bottom: max(16px, 3vh); z-index: 20; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: rgba(33,31,29,.88); border: 1px solid var(--line); border-radius: 999px; padding: 6px 8px 6px 16px; font-size: 14px; }
+.clock label { white-space: nowrap; }
+.clock label span { color: var(--mute); }
+.clock input { width: 140px; accent-color: var(--accent); min-height: 32px; }
+.clock button { font: 600 13px Inter, sans-serif; background: var(--accent); color: #1b1a19; border: 0; border-radius: 999px; min-height: 32px; padding: 0 12px; cursor: pointer; }
+@media (max-width: 600px) { .clock { right: 10px; bottom: 10px; padding: 4px 6px 4px 12px; font-size: 13px; } .clock input { width: 96px; } .clock label span { display: none; } }

@@ -8,6 +8,7 @@ Run headless (needs Blender 4.2+; or `pip install bpy`):
 Options (after `--` when using the blender binary):
     --preview          render a quick camera preview to blender/out/preview.png
     --bake             bake lighting and export the .glb
+    --preset NAME      only this lighting preset (morning, afternoon, evening, night)
     --samples N        Cycles samples for the bake (default 96)
     --res N            bake texture size in px (default 2048)
     --save             also save blender/out/studio.blend to open and edit in Blender
@@ -194,7 +195,8 @@ M = dict(
     # emitters, used only while baking
     glow_screen=mat('fx_screen', '#000000', 1, emit='#cfe0ff', strength=2.5),
     glow_laptop=mat('fx_laptop', '#000000', 1, emit='#b8c8ff', strength=1.2),
-    glow_warm=mat('fx_bulb', '#000000', 1, emit='#ffc27a', strength=25),
+    glow_lamp=mat('fx_lamp_bulb', '#000000', 1, emit='#ffc27a', strength=25),
+    glow_string=mat('fx_string_bulb', '#000000', 1, emit='#ffc27a', strength=25),
     glow_bar=mat('fx_bar', '#000000', 1, emit='#ffe2b8', strength=12),
     ceiling=mat('fx_ceiling', '#d9d0c8', 0.9),
 )
@@ -393,7 +395,7 @@ def build_desk():
     bmesh.ops.transform(bm, matrix=sh @ tmat((0, -0.05, 0)), verts=bm.verts)
     finish('lamp_shade', bm, M['black'], 'desk', flat=False)
     p = sh @ Vector((0, -0.07, 0))
-    sphere('lamp_bulb_fx', 0.022, tuple(p), M['glow_warm'], 'fx')
+    sphere('lamp_bulb_fx', 0.022, tuple(p), M['glow_lamp'], 'fx')
 
     # cork pinboard for the About section (the pinned photo, cards and tags are drawn by the website)
     box('pinboard_frame', (1.06, 1.06, 0.03), (0.12, 1.93, 0.015), M['walnut'], bevel=0.008)
@@ -437,7 +439,7 @@ def build_desk():
     x0, x1, top, sag = -3.45, -1.55, 2.74, 0.16
     for i in range(15):
         t = (i + 0.5) / 15
-        sphere('bulb_fx', 0.013, (x0 + (x1 - x0) * t, top - sag * (1 - (2 * t - 1) ** 2) - 0.02, 0.07), M['glow_warm'], 'fx')
+        sphere('bulb_fx', 0.013, (x0 + (x1 - x0) * t, top - sag * (1 - (2 * t - 1) ** 2) - 0.02, 0.07), M['glow_string'], 'fx')
 
     # office chair
     C = tmat((0.3, 0, 1.3), (0, -0.45, 0))
@@ -542,42 +544,74 @@ def build_plants():
     ob['group'] = 'live'
     return ob
 
-# ---------------------------------------------------------------- lights and world
+# ---------------------------------------------------------------- lights, world and time-of-day presets
+LIGHT_OUT = os.path.join(ROOT, 'public', 'models', 'light')
+L = {}
+
+# Each preset is one lighting mood. The website blends between them by the visitor's local time.
+#   sun_dir: direction the sunlight travels FROM (web coordinates); it has to pass through the window
+#   (right wall x = 1.6, window z 2.0..3.5, y 0.95..2.85) to reach the room.
+PRESETS = {
+    'morning': dict(sun=(10.0, '#fff2e0'), sun_dir=(3.0, 1.7, 3.0), sky=(130, '#cfe0ff'), world=(0.35, '#dfe8ff'),
+                    fill=(70, '#f4f6ff'), lamp=(0, '#ffc47a'), string=(0, '#ffb35c'), bulbs=0, bar=(4, '#ffe2b8'), screen=1.5),
+    'afternoon': dict(sun=(12.0, '#ffc98f'), sun_dir=(3.0, 1.2, 3.9), sky=(60, '#bcd0ff'), world=(0.25, '#ffd9b0'),
+                      fill=(50, '#ffe6cc'), lamp=(18, '#ffc47a'), string=(14, '#ffb35c'), bulbs=25, bar=(8, '#ffe2b8'), screen=2.5),
+    'evening': dict(sun=(9.0, '#ff8a45'), sun_dir=(3.0, 0.55, 3.6), sky=(35, '#d9a0c8'), world=(0.12, '#ffb38a'),
+                    fill=(18, '#ffd0a8'), lamp=(24, '#ffbf70'), string=(22, '#ffa94d'), bulbs=40, bar=(10, '#ffe2b8'), screen=3.0),
+    'night': dict(sun=(1.4, '#9fb6ff'), sun_dir=(3.0, 1.6, 3.4), sky=(8, '#3a4a7a'), world=(0.03, '#2a3350'),
+                  fill=(2, '#ffd6a8'), lamp=(30, '#ffbf70'), string=(26, '#ffa94d'), bulbs=45, bar=(12, '#ffe2b8'), screen=4.0),
+}
+
 def build_lights():
     world = bpy.data.worlds.new('World'); scene.world = world
     world.use_nodes = True
-    bg = world.node_tree.nodes['Background']
-    bg.inputs['Color'].default_value = srgb('#ffd9b0')
-    bg.inputs['Strength'].default_value = 0.25
+    L['bg'] = world.node_tree.nodes['Background']
 
-    def light(name, kind, pos, energy, color, **kw):
+    def light(name, kind, pos, **kw):
         ld = bpy.data.lights.new(name, kind)
-        ld.energy = energy
-        ld.color = srgb(color)[:3]
         for k, v in kw.items():
             setattr(ld, k, v)
         ob = bpy.data.objects.new(name, ld)
         COLL.objects.link(ob)
         ob.location = CONV @ Vector(pos)
+        L[name] = ob
         return ob
 
-    # low afternoon sun through the window
-    sun = light('sun', 'SUN', SUN, 12.0, '#ffc98f', angle=math.radians(0.25))
-    d = (CONV @ SUN_TARGET) - (CONV @ SUN)
-    sun.rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
-    # sky light coming in through the window
-    sky = light('window_sky', 'AREA', (1.75, 1.9, 2.75), 60, '#bcd0ff', size=1.5, size_y=1.9, shape='RECTANGLE')
+    light('sun', 'SUN', SUN, angle=math.radians(0.25))
+    sky = light('window_sky', 'AREA', (1.75, 1.9, 2.75), size=1.5, size_y=1.9, shape='RECTANGLE')
     sky.rotation_euler = (CONV.to_3x3() @ Vector((-1, 0, 0))).to_track_quat('-Z', 'Y').to_euler()
-    # desk lamp
-    lamp = light('desk_lamp', 'SPOT', (0.86, 1.17, 0.34), 18, '#ffc47a', spot_size=math.radians(95), spot_blend=0.6, shadow_soft_size=0.02)
+    lamp = light('desk_lamp', 'SPOT', (0.86, 1.17, 0.34), spot_size=math.radians(95), spot_blend=0.6, shadow_soft_size=0.02)
     lamp.rotation_euler = ((CONV @ Vector((0.78, 0.77, 0.42))) - lamp.location).to_track_quat('-Z', 'Y').to_euler()
-    # warm string lights and the monitor light bar
-    light('string_glow', 'POINT', (-2.5, 2.55, 0.25), 14, '#ffb35c', shadow_soft_size=0.4)
-    bar = light('lightbar', 'AREA', (-0.25, 1.41, 0.24), 8, '#ffe2b8', size=0.45, size_y=0.04, shape='RECTANGLE')
+    light('string_glow', 'POINT', (-2.5, 2.55, 0.25), shadow_soft_size=0.4)
+    bar = light('lightbar', 'AREA', (-0.25, 1.41, 0.24), size=0.45, size_y=0.04, shape='RECTANGLE')
     bar.rotation_euler = (CONV.to_3x3() @ Vector((0, -1, 0.15))).to_track_quat('-Z', 'Y').to_euler()
-    # soft room fill from the ceiling
-    fill = light('ceiling_fill', 'AREA', (-0.8, 3.1, 2.0), 50, '#ffe6cc', size=3.0)
+    fill = light('ceiling_fill', 'AREA', (-0.8, 3.1, 2.0), size=3.0)
     fill.rotation_euler = (CONV.to_3x3() @ Vector((0, -1, 0))).to_track_quat('-Z', 'Y').to_euler()
+
+def set_light(name, energy, color):
+    ld = L[name].data
+    ld.energy = energy
+    ld.color = srgb(color)[:3]
+
+def emit(material, strength):
+    material.node_tree.nodes.get('Principled BSDF').inputs['Emission Strength'].default_value = strength
+
+def apply_preset(name):
+    P = PRESETS[name]
+    set_light('sun', *P['sun'])
+    d = -(CONV.to_3x3() @ Vector(P['sun_dir']))
+    L['sun'].rotation_euler = d.to_track_quat('-Z', 'Y').to_euler()
+    set_light('window_sky', *P['sky'])
+    set_light('desk_lamp', *P['lamp'])
+    set_light('string_glow', *P['string'])
+    set_light('lightbar', *P['bar'])
+    set_light('ceiling_fill', *P['fill'])
+    L['bg'].inputs['Strength'].default_value = P['world'][0]
+    L['bg'].inputs['Color'].default_value = srgb(P['world'][1])
+    emit(M['glow_lamp'], 25 if P['lamp'][0] > 0 else 0)
+    emit(M['glow_string'], P['bulbs'])
+    emit(M['glow_screen'], P['screen'])
+    emit(M['glow_laptop'], P['screen'] * 0.5)
 
 def setup_cycles(samples):
     scene.render.engine = 'CYCLES'
@@ -615,10 +649,10 @@ def join_group(group, name):
     ob.data.name = name
     return ob
 
-def bake_object(ob, res, samples):
+def unwrap(ob):
+    """One lightmap UV layout per object, shared by every lighting preset."""
     me = ob.data
-    bake_uv = me.uv_layers.new(name='BakeUV')
-    me.uv_layers.active = bake_uv
+    me.uv_layers.active = me.uv_layers.new(name='BakeUV')
     bpy.ops.object.select_all(action='DESELECT')
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
@@ -627,38 +661,45 @@ def bake_object(ob, res, samples):
     bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.004, area_weight=0.0, scale_to_bounds=False)
     bpy.ops.uv.pack_islands(margin=0.004, rotate=True)
     bpy.ops.object.mode_set(mode='OBJECT')
-
-    img = bpy.data.images.new(ob.name + '_bake', res, res, float_buffer=True)
     for m_ in me.materials:
         nt = m_.node_tree
-        n = nt.nodes.new('ShaderNodeTexImage'); n.image = img; n.name = 'BAKE_TARGET'
+        n = nt.nodes.new('ShaderNodeTexImage'); n.name = 'BAKE_TARGET'
         uvn = nt.nodes.new('ShaderNodeUVMap'); uvn.uv_map = 'BakeUV'
         nt.links.new(uvn.outputs['UV'], n.inputs['Vector'])
+
+def bake_into(ob, preset, res, samples):
+    img = bpy.data.images.new(f'{preset}_{ob.name}', res, res, float_buffer=True)
+    for m_ in ob.data.materials:
+        nt = m_.node_tree
+        n = nt.nodes['BAKE_TARGET']; n.image = img
         for x in nt.nodes:
             x.select = False
         n.select = True
         nt.nodes.active = n
+    bpy.ops.object.select_all(action='DESELECT')
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
     scene.cycles.samples = samples
-    scene.render.bake.margin = 6
-    print(f'[bake] {ob.name}: {res}px x {samples} samples ...', flush=True)
+    print(f'[bake] {preset} / {ob.name}: {res}px x {samples} samples ...', flush=True)
     bpy.ops.object.bake(type='COMBINED', pass_filter={'DIRECT', 'INDIRECT', 'DIFFUSE', 'TRANSMISSION', 'EMIT'}, margin=6, use_clear=True)
-
     # save through the scene's view transform (AgX), then soften the noise a little
-    path = os.path.join(OUT, ob.name + '.png')
+    path = os.path.join(OUT, f'{preset}_{ob.name}.png')
     img.save_render(path, scene=scene)
     from PIL import Image, ImageFilter
-    im = Image.open(path).convert('RGB')
-    im = im.filter(ImageFilter.MedianFilter(3)).filter(ImageFilter.GaussianBlur(0.7))
-    jpg = os.path.join(OUT, ob.name + '.jpg')
-    im.save(jpg, quality=88)
+    im = Image.open(path).convert('RGB').filter(ImageFilter.MedianFilter(3)).filter(ImageFilter.GaussianBlur(0.7))
+    os.makedirs(LIGHT_OUT, exist_ok=True)
+    jpg = os.path.join(LIGHT_OUT, f'{preset}_{ob.name}.jpg')
+    im.save(jpg, quality=85)
+    return jpg
 
-    # swap to a single plain material that just shows the baked texture
-    baked = bpy.data.images.load(jpg)
+def finalize(ob, jpg):
+    """Swap to one plain material showing the given baked texture (what the .glb carries by default)."""
+    me = ob.data
     m_ = bpy.data.materials.new(ob.name)
     m_.use_nodes = True
     nt = m_.node_tree
     p = nt.nodes.get('Principled BSDF')
-    t = nt.nodes.new('ShaderNodeTexImage'); t.image = baked
+    t = nt.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(jpg)
     nt.links.new(t.outputs['Color'], p.inputs['Base Color'])
     p.inputs['Roughness'].default_value = 1.0
     me.materials.clear()
@@ -685,21 +726,31 @@ build_desk()
 plants = build_plants()
 build_lights()
 add_camera()
+presets = [arg('--preset')] if isinstance(arg('--preset'), str) else list(PRESETS)
 
 if arg('--preview'):
     setup_cycles(int(arg('--samples', 24, int)))
     scene.render.resolution_x, scene.render.resolution_y = 960, 600
     scene.cycles.use_denoising = True
-    scene.render.filepath = os.path.join(OUT, 'preview.png')
-    bpy.ops.render.render(write_still=True)
-    print('[preview] saved', scene.render.filepath, flush=True)
+    for name in presets:
+        apply_preset(name)
+        scene.render.filepath = os.path.join(OUT, f'preview_{name}.png')
+        bpy.ops.render.render(write_still=True)
+        print('[preview] saved', scene.render.filepath, flush=True)
 
 if arg('--bake'):
     setup_cycles(SAMPLES)
     room = join_group('room', 'baked_room')
     desk = join_group('desk', 'baked_desk')
-    bake_object(room, RES, SAMPLES)
-    bake_object(desk, RES, SAMPLES)
+    unwrap(room)
+    unwrap(desk)
+    for name in presets:
+        apply_preset(name)
+        for ob in (room, desk):
+            bake_into(ob, name, RES, SAMPLES)
+    default = 'afternoon' if 'afternoon' in presets else presets[0]
+    finalize(room, os.path.join(LIGHT_OUT, f'{default}_baked_room.jpg'))
+    finalize(desk, os.path.join(LIGHT_OUT, f'{default}_baked_desk.jpg'))
     export([room, desk, plants])
 
 if arg('--save'):

@@ -43,11 +43,12 @@ function ProceduralStudio() {
 }
 
 /* The Blender room. Only the plants use live light; everything else is baked. */
-function BakedStudio() {
+function BakedStudio({ light }: { light: StudioState['light'] }) {
   return (
     <>
-      <hemisphereLight args={['#ffe9d2', '#3d2c22', 1.1]} />
-      <directionalLight color="#ffc98f" intensity={2.2} position={SUN} />
+      <color attach="background" args={light.bg} />
+      <hemisphereLight args={[new THREE.Color(...light.sky), '#3d2c22', light.skyI]} />
+      <directionalLight color={new THREE.Color(...light.sun)} intensity={light.sunI} position={SUN} />
       <StudioModel />
       <Overlays />
     </>
@@ -76,7 +77,7 @@ export default function Studio(props: StudioState) {
         {USE_BAKED_MODEL ? (
           <ModelBoundary fallback={<ProceduralStudio />}>
             <Suspense fallback={null}>
-              <BakedStudio />
+              <BakedStudio light={props.light} />
             </Suspense>
           </ModelBoundary>
         ) : (

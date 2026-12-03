@@ -6,24 +6,36 @@ import * as THREE from 'three';
 import { Hotspot, useCanvasTexture, useImage } from './helpers';
 import { useStudio } from './StudioContext';
 import { ABOUT, OWNER, POLAROIDS, PROJECTS } from '@/lib/content';
-import { drawArt, drawBoard, drawCalendar, drawLaptop, drawNameCard, drawPhoto, drawPolaroid, drawScreen, drawSketchbook, drawSticky, drawSwatches, drawTag, type Draw } from '@/lib/draw';
+import { drawArt, drawBoard, drawCalendar, drawIdle, drawLaptop, drawLoading, drawNameCard, drawPhoto, drawPolaroid, drawSketchbook, drawSticker, drawSticky, drawSwatches, type Draw } from '@/lib/draw';
+import { stackIcon } from '@/lib/stack';
 
 /*
   Everything in the room that shows your content, drawn on top of the baked Blender model.
   These read from lib/content.ts, so changing a project or the calendar needs no trip to Blender.
-  Paper and prints are unlit (like the baked room) and tinted to sit in its light.
+  Paper and prints are unlit (like the baked room) and tinted to sit in its light, which
+  follows the time of day (light.paper).
 */
 type V3 = [number, number, number];
 const HALF_PI = Math.PI / 2;
 const invisible = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
 
+/** A tint colour scaled by the current time-of-day paper light. */
+function useLit(tint: string) {
+  const { light } = useStudio();
+  return useMemo(() => {
+    const c = new THREE.Color(tint);
+    return new THREE.Color(c.r * light.paper[0], c.g * light.paper[1], c.b * light.paper[2]);
+  }, [tint, light.paper]);
+}
+
 function Sheet({ tex, size, position, rotation, tint = '#d8cdc2', glow = false }: {
   tex: THREE.Texture; size: [number, number]; position: V3; rotation?: V3; tint?: string; glow?: boolean;
 }) {
+  const lit = useLit(tint);
   return (
     <mesh position={position} rotation={rotation}>
       <planeGeometry args={size} />
-      <meshBasicMaterial map={tex} color={glow ? '#ffffff' : tint} toneMapped={false} />
+      <meshBasicMaterial map={tex} color={glow ? '#ffffff' : lit} toneMapped={false} />
     </mesh>
   );
 }
@@ -46,14 +58,12 @@ function HitArea({ size, position, rotation }: { size: [number, number]; positio
 const SITE_W = 1280, SITE_H = 612;
 const SCREEN_CENTER: V3 = [-0.3, 1.17, 0.2162];
 const SCREEN_W = 0.92;
-function LiveSite() {
+function LiveSite({ loaded, onLoad }: { loaded: boolean; onLoad: () => void }) {
   const { view, project } = useStudio();
   const p = PROJECTS[project];
-  const [loaded, setLoaded] = useState(false);
   const inner = useRef<HTMLDivElement>(null);
   const left = useMemo(() => new THREE.Vector3(), []);
   const right = useMemo(() => new THREE.Vector3(), []);
-  useEffect(() => setLoaded(false), [project]);
   useFrame(({ camera, size }) => {
     if (!inner.current) return;
     left.set(SCREEN_CENTER[0] - SCREEN_W / 2, SCREEN_CENTER[1], SCREEN_CENTER[2]).project(camera);
@@ -79,7 +89,7 @@ function LiveSite() {
             title={`${p.title}, live site`}
             width={SITE_W}
             height={SITE_H}
-            onLoad={() => setLoaded(true)}
+            onLoad={onLoad}
             style={{ display: 'block', border: 0, background: '#fff', opacity: loaded ? 1 : 0, transition: 'opacity .4s' }}
           />
         </div>
@@ -88,18 +98,45 @@ function LiveSite() {
   );
 }
 
+/*
+  The monitor screen. No screenshots: outside the Work view it shows a calm "screensaver" for the
+  current project; in the Work view it plays a browser-style loading animation until the live site
+  has loaded over it.
+*/
 function MonitorScreen() {
-  const { project } = useStudio();
+  const { project, view } = useStudio();
   const p = PROJECTS[project];
-  const img = useImage(p.image);
-  const tex = useCanvasTexture(1024, 490, drawScreen(p, img), [project, img]);
+  const [loaded, setLoaded] = useState(false);
+  const since = useRef(0);
+  useEffect(() => { setLoaded(false); since.current = performance.now() / 1000; }, [project, view]);
+  const { canvas, tex } = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = 490;
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    return { canvas: c, tex: t };
+  }, []);
+  const last = useRef(0);
+  useFrame(() => {
+    const now = performance.now() / 1000;
+    if (now - last.current < 1 / 30) return; // 30 fps is plenty for a screen
+    last.current = now;
+    if (view === 'work' && loaded) return; // the live site covers it
+    const g = canvas.getContext('2d')!;
+    const t = now - since.current;
+    const draw = view === 'work' ? drawLoading(p, t, p.embed === false) : drawIdle(p, now);
+    draw(g, canvas.width, canvas.height);
+    tex.needsUpdate = true;
+  });
+  useEffect(() => () => tex.dispose(), [tex]);
   return (
     <>
       <Hotspot to="work" label="Work">
         <HitArea size={[0.96, 0.48]} position={[-0.3, 1.17, 0.2153]} />
         <Sheet tex={tex} size={[0.92, 0.44]} position={[-0.3, 1.17, 0.2158]} glow />
       </Hotspot>
-      <LiveSite />
+      <LiveSite loaded={loaded} onLoad={() => setLoaded(true)} />
     </>
   );
 }
@@ -125,13 +162,14 @@ const easeOutBack = (x: number) => { const c = 1.7; return 1 + (c + 1) * (x - 1)
 type PieceProps = {
   draw: Draw; deps?: unknown[]; px: [number, number]; size: [number, number]; at: [number, number];
   tilt: number; order: number; pin?: string; enteredAt: React.MutableRefObject<number>;
-  onClick?: () => void; label?: string;
+  onClick?: () => void; label?: string; shadow?: boolean;
 };
 
 /* One thing pinned to the board. Pops on when the About view opens; lifts when hovered. */
-function Piece({ draw, deps = [], px, size, at, tilt, order, pin, enteredAt, onClick, label }: PieceProps) {
+function Piece({ draw, deps = [], px, size, at, tilt, order, pin, enteredAt, onClick, label, shadow = true }: PieceProps) {
   const { view, setHover } = useStudio();
   const tex = useCanvasTexture(px[0], px[1], draw, deps);
+  const lit = useLit('#e2d6ca');
   const ref = useRef<THREE.Group>(null);
   const hovered = useRef(false);
   useFrame(() => {
@@ -149,21 +187,24 @@ function Piece({ draw, deps = [], px, size, at, tilt, order, pin, enteredAt, onC
     if (view !== 'about') return;
     e.stopPropagation();
     hovered.current = true;
-    if (onClick) { document.body.style.cursor = 'pointer'; setHover(label ?? null); }
+    if (onClick) document.body.style.cursor = 'pointer';
+    if (label) setHover(label);
   };
-  const out = () => { hovered.current = false; document.body.style.cursor = ''; if (onClick) setHover(null); };
+  const out = () => { hovered.current = false; document.body.style.cursor = ''; if (label) setHover(null); };
   const click = (e: ThreeEvent<MouseEvent>) => { if (view === 'about' && onClick) { e.stopPropagation(); setHover(null); onClick(); } };
   return (
     <group position={[BOARD[0] + at[0], BOARD[1] + at[1], BOARD[2]]}>
       <group ref={ref} rotation={[0, 0, tilt]}>
-        {/* soft shadow */}
-        <mesh position={[0.006, -0.009, 0.0005]}>
-          <planeGeometry args={[size[0] * 1.02, size[1] * 1.02]} />
-          <meshBasicMaterial color="#000" transparent opacity={0.28} depthWrite={false} />
-        </mesh>
+        {/* soft shadow (stickers draw their own round one) */}
+        {shadow && (
+          <mesh position={[0.006, -0.009, 0.0005]}>
+            <planeGeometry args={[size[0] * 1.02, size[1] * 1.02]} />
+            <meshBasicMaterial color="#000" transparent opacity={0.28} depthWrite={false} />
+          </mesh>
+        )}
         <mesh position={[0, 0, 0.002]} onPointerOver={over} onPointerOut={out} onClick={click}>
           <planeGeometry args={size} />
-          <meshBasicMaterial map={tex} color="#e2d6ca" toneMapped={false} transparent alphaTest={0.01} />
+          <meshBasicMaterial map={tex} color={lit} toneMapped={false} transparent alphaTest={0.01} />
         </mesh>
         {pin && (
           <mesh position={[0, size[1] / 2 - 0.022, 0.012]}>
@@ -194,10 +235,11 @@ function Pinboard() {
       <Piece draw={drawSticky(ABOUT.note)} px={[256, 256]} size={[0.2, 0.2]} at={[0.27, 0.04]} tilt={0.07} order={2} enteredAt={enteredAt} />
       <Piece draw={drawSwatches} px={[360, 100]} size={[0.36, 0.1]} at={[-0.25, -0.1]} tilt={-0.02} order={3} pin="#2f8f9a" enteredAt={enteredAt} />
       {ABOUT.skills.slice(0, 8).map((skill, i) => (
-        <Piece key={skill} draw={drawTag(skill, i % 3 === 1)} deps={[skill]} px={[240, 84]} size={[0.2, 0.07]}
-          at={[tagX[i % 4], i < 4 ? -0.22 : -0.31]} tilt={((i * 37) % 7 - 3) * 0.012} order={4 + i} enteredAt={enteredAt} />
+        <Piece key={skill} draw={drawSticker(skill, stackIcon(skill))} deps={[skill]} px={[200, 200]} size={[0.12, 0.12]}
+          at={[tagX[i % 4] + (i % 2 ? 0.015 : -0.01), i < 4 ? -0.2 : -0.33]} tilt={((i * 37) % 7 - 3) * 0.06}
+          order={4 + i} enteredAt={enteredAt} label={skill} shadow={false} />
       ))}
-      <Piece draw={drawSticky('Say hi →', '#f59ab5')} px={[220, 160]} size={[0.16, 0.115]} at={[0.31, -0.425]} tilt={-0.05} order={12}
+      <Piece draw={drawSticky('Say hi →', '#f59ab5')} px={[220, 160]} size={[0.16, 0.115]} at={[0.0, -0.445]} tilt={-0.05} order={12}
         enteredAt={enteredAt} onClick={() => go('contact')} label="Contact me" />
     </group>
   );
@@ -255,6 +297,8 @@ function Polaroid({ index, position, tilt }: { index: number; position: V3; tilt
 
 /* Wire, glowing bulbs and the pegged project photos. (Their light on the wall is baked into the model.) */
 function StringLights() {
+  const { light } = useStudio();
+  const bulb = useMemo(() => new THREE.Color('#3a332c').lerp(new THREE.Color('#ffe2b0'), light.bulbs), [light.bulbs]);
   const x0 = -3.45, x1 = -1.55, top = 2.74, sag = 0.16;
   const at = (t: number): V3 => [x0 + (x1 - x0) * t, top - sag * (1 - (2 * t - 1) ** 2), 0.06];
   const wire = useMemo(() => {
@@ -272,7 +316,7 @@ function StringLights() {
       {bulbs.map((b, i) => (
         <mesh key={i} position={[b[0], b[1] - 0.02, b[2] + 0.01]}>
           <sphereGeometry args={[0.013, 12, 10]} />
-          <meshBasicMaterial color="#ffe2b0" toneMapped={false} />
+          <meshBasicMaterial color={bulb} toneMapped={false} />
         </mesh>
       ))}
       {POLAROIDS.map((pi, i) => {

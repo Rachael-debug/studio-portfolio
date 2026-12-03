@@ -1,42 +1,101 @@
 'use client';
-import { useGLTF } from '@react-three/drei';
+import { useGLTF, useTexture } from '@react-three/drei';
+import { useFrame } from '@react-three/fiber';
 import { useMemo } from 'react';
 import * as THREE from 'three';
+import { PRESETS, type Preset } from '@/lib/lighting';
+import { useStudio } from './StudioContext';
 
 export const MODEL_URL = '/models/studio.glb';
+const lightUrl = (p: Preset, mesh: string) => `/models/light/${p}_${mesh}.jpg`;
 
 /*
   The room built and light-baked in Blender (blender/build_studio.py).
 
-  The model has three meshes:
-    baked_room    walls, floor, window, blinds, rug          lighting baked into the texture
-    baked_desk    furniture and everything on the desk        lighting baked into the texture
-    live_plants   ivy and grass, vertex coloured               lit live, so it gets the scene lights
-  Baked meshes are shown unlit (MeshBasicMaterial): the texture already holds the light and shadows,
-  so the browser doesn't have to compute any, which keeps it fast on phones.
+    baked_room    walls, floor, window, blinds, rug      lighting baked into textures
+    baked_desk    furniture and everything on the desk    lighting baked into textures
+    live_plants   ivy and grass, vertex coloured           lit live by the scene lights
+
+  Each baked mesh has four lighting textures (morning, afternoon, evening, night) in
+  public/models/light/. A small shader cross-fades between the two that match the time of day.
+  It is unlit: the textures already hold the light and shadows, so phones have no lighting work to do.
 */
+const blendShader = {
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D mapA;
+    uniform sampler2D mapB;
+    uniform float mixT;
+    varying vec2 vUv;
+    void main() {
+      gl_FragColor = mix(texture2D(mapA, vUv), texture2D(mapB, vUv), mixT);
+      #include <colorspace_fragment>
+    }`,
+};
+
+function useLightMaps(mesh: string) {
+  const urls = PRESETS.map((p) => lightUrl(p, mesh));
+  const textures = useTexture(urls);
+  return useMemo(() => {
+    const out = {} as Record<Preset, THREE.Texture>;
+    PRESETS.forEach((p, i) => {
+      const t = textures[i];
+      t.flipY = false; // glTF UV convention
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 8;
+      t.needsUpdate = true;
+      out[p] = t;
+    });
+    return out;
+  }, [textures]);
+}
+
 export function StudioModel({ url = MODEL_URL }: { url?: string }) {
   const { scene } = useGLTF(url);
+  const { light } = useStudio();
+  const maps = { baked_room: useLightMaps('baked_room'), baked_desk: useLightMaps('baked_desk') };
 
-  useMemo(() => {
+  const materials = useMemo(() => {
+    const out: THREE.ShaderMaterial[] = [];
     scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       const old = mesh.material as THREE.MeshStandardMaterial;
-      if (mesh.name.startsWith('baked')) {
-        if (old.map) {
-          old.map.anisotropy = 8;
-          old.map.colorSpace = THREE.SRGBColorSpace;
-        }
-        mesh.material = new THREE.MeshBasicMaterial({ map: old.map, toneMapped: false });
+      if (mesh.name === 'baked_room' || mesh.name === 'baked_desk') {
+        const m = new THREE.ShaderMaterial({
+          ...blendShader,
+          uniforms: { mapA: { value: null }, mapB: { value: null }, mixT: { value: 0 } },
+          toneMapped: false,
+        });
+        m.userData.mesh = mesh.name;
+        mesh.material = m;
+        out.push(m);
+        old.map?.dispose();
+        old.dispose();
       } else if (mesh.name.startsWith('live')) {
         mesh.material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.6 });
+        old.dispose();
       }
-      old.dispose();
     });
+    return out;
   }, [scene]);
+
+  useFrame(() => {
+    for (const m of materials) {
+      const set = maps[m.userData.mesh as 'baked_room' | 'baked_desk'];
+      m.uniforms.mapA.value = set[light.a];
+      m.uniforms.mapB.value = set[light.b];
+      m.uniforms.mixT.value = light.t;
+    }
+  });
 
   return <primitive object={scene} />;
 }
 
 useGLTF.preload(MODEL_URL);
+useTexture.preload(PRESETS.flatMap((p) => [lightUrl(p, 'baked_room'), lightUrl(p, 'baked_desk')]));
