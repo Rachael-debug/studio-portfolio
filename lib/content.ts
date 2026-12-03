@@ -17,21 +17,20 @@ export const OWNER = {
   contactText: "I'd love to hear about your venture and talk about working together.",
 };
 
-export type ViewId = 'overview' | 'work' | 'about' | 'process' | 'contact' | 'look';
+export type ViewId = 'overview' | 'work' | 'about' | 'process' | 'contact';
 type V3 = [number, number, number];
 
 // Camera stops. p = camera position, t = point it looks at,
 // s = extra sideways shift on wide screens so the object clears the panel.
 export const VIEWS: Record<ViewId, { p: V3; t: V3; s: V3; label: string }> = {
-  overview: { p: [0.95, 1.8, 3.9], t: [-0.55, 1.4, 0.3], s: [0, 0, 0], label: 'Studio' },
+  // Studio: stand in the middle of the room facing the desk; drag to look all the way round
+  overview: { p: [-1.3, 1.6, 2.6], t: [-0.94, 1.5, 1.67], s: [0, 0, 0], label: 'Studio' },
   work: { p: [-0.3, 1.17, 1.6], t: [-0.3, 1.15, 0.2], s: [-0.32, 0, 0], label: 'Work' },
   about: { p: [0.12, 1.93, 1.75], t: [0.12, 1.93, 0], s: [-0.36, 0, 0], label: 'About' },
   process: { p: [-2.6, 2.0, 2.65], t: [-2.6, 1.95, 0], s: [-0.45, 0, 0], label: 'Process' },
   contact: { p: [0.42, 1.3, 1.25], t: [1.6, 1.28, 1.25], s: [0, 0, -0.24], label: 'Contact' },
-  // 360: stand in the middle of the room and drag to look around (starts facing the desk)
-  look: { p: [-1.3, 1.6, 2.6], t: [-0.94, 1.5, 1.67], s: [0, 0, 0], label: '360' },
 };
-export const VIEW_ORDER: ViewId[] = ['overview', 'work', 'about', 'process', 'contact', 'look'];
+export const VIEW_ORDER: ViewId[] = ['overview', 'work', 'about', 'process', 'contact'];
 
 export type Project = {
   title: string;

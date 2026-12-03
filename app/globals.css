@@ -171,3 +171,6 @@ header[data-show="false"] { opacity: 0; transform: translateY(-18px); pointer-ev
 nav .snd { display: inline-grid; place-items: center; width: 40px; padding: 0; }
 nav .snd[aria-pressed="true"] { color: var(--accent); border-color: rgba(255, 216, 74, 0.5); }
 @media (max-width: 600px) { nav .snd { width: 36px; } }
+
+/* reset-view button: appears in the nav once the visitor has turned in the Studio view */
+nav .reset { animation: fade-in 0.3s both; }

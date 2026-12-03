@@ -20,6 +20,11 @@ export default function Portfolio() {
   const [hover, setHoverState] = useState<string | null>(null);
   const setHover = useCallback((label: string | null) => { if (label) sound?.hover(); setHoverState(label); }, []);
   const [soundOn, setSoundOn] = useState(false);
+  // Studio look-around: show a reset button once the visitor has turned, and bump resetTick to glide back
+  const [turned, setTurned] = useState(false);
+  const [resetTick, setResetTick] = useState(0);
+  const onTurn = useCallback(() => setTurned(true), []);
+  const resetView = useCallback(() => { sound?.whoosh(1.2); setTurned(false); setResetTick((n) => n + 1); }, []);
   const [canEnter, setCanEnter] = useState(false);
   const [fontsReady, setFontsReady] = useState(false);
   const [copied, setCopied] = useState('Copy email');
@@ -124,6 +129,7 @@ export default function Portfolio() {
   const viewRef = useRef<ViewId>('overview');
   const go = useCallback((v: ViewId) => {
     if (v !== viewRef.current) sound?.whoosh(1.5);
+    if (v !== 'overview') setTurned(false);
     viewRef.current = v;
     setView(v);
     const hash = v === 'overview' ? '' : '#' + v;
@@ -180,6 +186,14 @@ export default function Portfolio() {
           {VIEW_ORDER.map((v) => (
             <button key={v} aria-current={view === v} onClick={() => go(v)}>{VIEWS[v].label}</button>
           ))}
+          {view === 'overview' && turned && (
+            <button className="snd reset" aria-label="Reset the view" title="Back to the starting view" onClick={resetView}>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" />
+                <path d="M4 4v4.5h4.5" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+          )}
           <button className="snd" aria-pressed={soundOn} aria-label={soundOn ? 'Turn sound off' : 'Turn sound on'} onClick={toggleSound}>
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
               <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" />
@@ -193,7 +207,7 @@ export default function Portfolio() {
 
       <div className="stage" onPointerMove={moveTip}>
         <Studio view={view} project={project} fontsReady={fontsReady} light={light} go={go} setHover={setHover} selectProject={setProject}
-          phase={phase} introStart={introStart} playDay={playDay} />
+          phase={phase} introStart={introStart} playDay={playDay} resetTick={resetTick} onTurn={onTurn} />
         <div className="clock" data-show={phase === 'ready'}>
           <label htmlFor="hour">
             <b>{formatHour(hour)}</b> <span>{light.label}{override === null ? ' · your time' : ''}</span>
@@ -228,7 +242,7 @@ export default function Portfolio() {
         {view === 'overview' && (
           <section>
             <h1>Come into the studio</h1>
-            <p>I design and build websites that are easy to use and look good on every screen. Have a look around: click the monitor, the photos on the string lights, the pinboard, the sticky notes or the calendar.</p>
+            <p>I design and build websites that are easy to use and look good on every screen. Drag to look around the studio, and click the monitor, the photos, the pinboard, the sticky notes or the calendar to visit them.</p>
             <div className="row">
               <button className="btn main" onClick={() => go('work')}>See my work</button>
               <button className="btn" onClick={() => go('contact')}>Book a call</button>
@@ -263,13 +277,6 @@ export default function Portfolio() {
           <section>
             <h2>How I work</h2>
             <ol className="steps">{PROCESS.map((s) => <li key={s.step}><b>{s.step}</b><span>{s.text}</span></li>)}</ol>
-          </section>
-        )}
-        {view === 'look' && (
-          <section>
-            <h2>Look around</h2>
-            <p>Drag to turn and look anywhere in the studio. Click something to visit it: the monitor, the pinboard, the sticky notes, the calendar, the photos or the wall clock.</p>
-            <div className="row"><button className="btn" onClick={() => go('overview')}>Back to the desk</button></div>
           </section>
         )}
         {view === 'contact' && (

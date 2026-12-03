@@ -14,6 +14,10 @@ export type StudioState = {
   phase: 'loading' | 'intro' | 'ready';
   /** performance.now() / 1000 when the intro started. */
   introStart: number;
+  /** Bumped by the reset button: glide the Studio view back to its starting direction. */
+  resetTick: number;
+  /** Called when the visitor starts dragging to look around (shows the reset button). */
+  onTurn: () => void;
   /** Play the whole day as a time-lapse. */
   playDay: () => void;
   selectProject: (i: number) => void;

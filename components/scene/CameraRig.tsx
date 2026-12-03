@@ -15,13 +15,14 @@ export const INTRO_GLIDE = 3.3; // seconds gliding out
 
 /* Flies the camera between the stops in VIEWS, with a small arc and a gentle mouse parallax. */
 export function CameraRig() {
-  const { view, phase, introStart } = useStudio();
+  const { view, phase, introStart, resetTick, onTurn } = useStudio();
   const { camera, size, pointer } = useThree();
   const calm = useMemo(() => typeof window !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, []);
   const wide = size.width > 900;
   const phone = size.width <= 600;
 
-  const target = (id: ViewId) => (id === 'look' ? { p: new THREE.Vector3(...VIEWS.look.p), t: new THREE.Vector3(...VIEWS.look.t) } : pose(VIEWS[id], id === 'overview'));
+  // The Studio view is a standpoint you look around from, so it skips the screen-size framing adjustments.
+  const target = (id: ViewId) => (id === 'overview' ? { p: new THREE.Vector3(...VIEWS.overview.p), t: new THREE.Vector3(...VIEWS.overview.t) } : pose(VIEWS[id], false));
   const pose = (v: { p: [number, number, number]; t: [number, number, number]; s: [number, number, number] }, isOverview: boolean, intro = false) => {
     const s = new THREE.Vector3(...(wide ? v.s : [0, 0, 0]));
     const p = new THREE.Vector3(...v.p), t = new THREE.Vector3(...v.t);
@@ -37,7 +38,7 @@ export function CameraRig() {
 
   const state = useRef({ cp: target(view).p, ct: target(view).t, from: null as null | { p: THREE.Vector3; t: THREE.Vector3 }, dest: target(view), t0: 0 });
   const par = useRef(new THREE.Vector2());
-  // 360 mode: once the camera has arrived, drag-to-look controls take over until another view is chosen.
+  // Studio view: once the camera has arrived, drag-to-look controls take over until another view is chosen.
   const [lookActive, setLookActive] = useState(false);
   const lookTarget = useMemo(() => new THREE.Vector3(), []);
 
@@ -45,15 +46,15 @@ export function CameraRig() {
   useEffect(() => {
     const cam = camera as THREE.PerspectiveCamera;
     const a = size.width / size.height;
-    cam.fov = view === 'look' ? (a < 1 ? 78 : 62) : a < 1 ? 60 : a < 1.3 ? 50 : 42;
+    cam.fov = view === 'overview' ? (a < 1 ? 78 : 62) : a < 1 ? 60 : a < 1.3 ? 50 : 42;
     cam.updateProjectionMatrix();
   }, [camera, size, view]);
 
   // Start a move whenever the view (or screen width class) changes.
   useEffect(() => {
     const s = state.current;
-    if (lookActive && view !== 'look') {
-      // leaving 360: start the next move from wherever the visitor turned to
+    if (lookActive) {
+      // leaving the look-around (or resetting it): start the move from wherever the visitor turned to
       s.cp.copy(camera.position);
       s.ct.copy(camera.position).add(camera.getWorldDirection(new THREE.Vector3()));
       setLookActive(false);
@@ -63,7 +64,7 @@ export function CameraRig() {
     if (calm) { s.cp.copy(s.dest.p); s.ct.copy(s.dest.t); s.from = null; }
     else { s.from = { p: s.cp.clone(), t: s.ct.clone() }; s.t0 = performance.now() / 1000; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, wide, phone, size.width, size.height, phase]);
+  }, [view, wide, phone, size.width, size.height, phase, resetTick]);
 
   useFrame(() => {
     const s = state.current;
@@ -89,8 +90,8 @@ export function CameraRig() {
       s.cp.y += Math.sin(Math.PI * e) * 0.18;
       if (k === 1) s.from = null;
     }
-    if (view === 'look' && !s.from && s.cp.distanceTo(s.dest.p) < 0.05) {
-      // arrived at the 360 spot: hand over to the drag controls, pivoting just in front of the camera
+    if (view === 'overview' && !s.from && s.cp.distanceTo(s.dest.p) < 0.05) {
+      // arrived at the Studio standpoint: hand over to the drag controls, pivoting just in front of the camera
       camera.position.copy(s.cp);
       lookTarget.copy(s.ct).sub(s.cp).normalize().multiplyScalar(0.05).add(s.cp);
       camera.lookAt(lookTarget);
@@ -98,7 +99,7 @@ export function CameraRig() {
       return;
     }
     if (!calm) par.current.lerp(pointer, 0.05);
-    const amt = view === 'overview' ? 0.18 : view === 'look' ? 0 : 0.025;
+    const amt = view === 'overview' ? 0 : 0.025;
     camera.position.set(s.cp.x + par.current.x * amt, s.cp.y + par.current.y * amt * 0.5, s.cp.z);
     camera.lookAt(s.ct);
   });
@@ -110,6 +111,7 @@ export function CameraRig() {
       enablePan={false}
       rotateSpeed={-0.35} // drag the room the way you'd drag a photo
       enableDamping
+      onStart={onTurn}
       dampingFactor={0.08}
       minPolarAngle={Math.PI * 0.2}
       maxPolarAngle={Math.PI * 0.8}
