@@ -493,3 +493,56 @@ export const drawIdle = (p: Project, t: number): Draw => (g, w, h) => {
   g.fillText('Click the screen to open the live preview', 56, h - 56);
   if (t % 1.2 < 0.7) g.fillRect(56 + g.measureText('Click the screen to open the live preview').width + 8, h - 74, 10, 22);
 };
+
+/** Wall clock face (the hands are separate meshes). */
+export const drawClockFace: Draw = (g, w, h) => {
+  const cx = w / 2, cy = h / 2, r = w / 2;
+  g.fillStyle = '#f7f3ec';
+  g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill();
+  for (let i = 0; i < 60; i++) {
+    const a = (i / 60) * Math.PI * 2, big = i % 5 === 0;
+    g.strokeStyle = big ? '#1b1a19' : '#9a9087';
+    g.lineWidth = big ? 9 : 3;
+    g.beginPath();
+    g.moveTo(cx + Math.sin(a) * r * (big ? 0.8 : 0.86), cy - Math.cos(a) * r * (big ? 0.8 : 0.86));
+    g.lineTo(cx + Math.sin(a) * r * 0.93, cy - Math.cos(a) * r * 0.93);
+    g.stroke();
+  }
+  g.fillStyle = '#1b1a19';
+  g.font = '700 46px Tektur, "Inter Tight", sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  [['12', 0], ['3', 3], ['6', 6], ['9', 9]].forEach(([n, k]) => {
+    const a = ((k as number) / 12) * Math.PI * 2;
+    g.fillText(n as string, cx + Math.sin(a) * r * 0.62, cy - Math.cos(a) * r * 0.62 + 3);
+  });
+  g.fillStyle = '#b8a998';
+  g.font = '600 22px Inter, sans-serif';
+  g.fillText('play the day', cx, cy + r * 0.34);
+  g.textAlign = 'start'; g.textBaseline = 'alphabetic';
+};
+
+/** Opening: the monitor types the name and role while the lights come up. t = seconds into the intro. */
+export const drawIntro = (t: number): Draw => (g, w, h) => {
+  g.fillStyle = '#121315';
+  g.fillRect(0, 0, w, h);
+  const glow = g.createRadialGradient(w * 0.3, h * 0.5, 10, w * 0.3, h * 0.5, w * 0.6);
+  glow.addColorStop(0, 'rgba(255,216,74,.14)'); glow.addColorStop(1, 'rgba(18,19,21,0)');
+  g.fillStyle = glow; g.fillRect(0, 0, w, h);
+  const name = OWNER.name, role = OWNER.role;
+  const n = Math.max(0, Math.min(name.length, Math.floor((t - 0.4) * 16)));
+  const m = Math.max(0, Math.min(role.length, Math.floor((t - 0.4 - name.length / 16 - 0.25) * 30)));
+  g.fillStyle = 'rgba(255,255,255,.55)';
+  g.font = '500 22px Inter, sans-serif';
+  g.fillText('> hello, world', 64, 120);
+  g.fillStyle = '#fff';
+  let size = 76;
+  g.font = `700 ${size}px Tektur, "Inter Tight", sans-serif`;
+  while (g.measureText(name).width > w - 128 && size > 30) { size -= 2; g.font = `700 ${size}px Tektur, "Inter Tight", sans-serif`; }
+  g.fillText(name.slice(0, n), 64, 230);
+  g.fillStyle = '#ffd84a';
+  g.font = '500 28px Inter, sans-serif';
+  g.fillText(role.slice(0, m), 66, 290);
+  const typing = n < name.length;
+  const cx = 64 + (typing ? (g.font = `700 ${size}px Tektur, "Inter Tight", sans-serif`, g.measureText(name.slice(0, n)).width) : (g.font = '500 28px Inter, sans-serif', g.measureText(role.slice(0, m)).width + 2));
+  if (t % 0.8 < 0.5) { g.fillStyle = '#ffd84a'; g.fillRect(cx + 6, typing ? 170 : 262, typing ? 14 : 10, typing ? 66 : 36); }
+};

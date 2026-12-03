@@ -3,6 +3,7 @@ import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ABOUT, OWNER, PROCESS, PROJECTS, VIEWS, VIEW_ORDER, type ViewId } from '@/lib/content';
 import { formatHour, lightingAt, localHour } from '@/lib/lighting';
+import { useProgress } from '@react-three/drei';
 
 // WebGL only runs in the browser, so the scene skips server rendering.
 const Studio = dynamic(() => import('./scene/Studio'), {
@@ -29,6 +30,53 @@ export default function Portfolio() {
   }, []);
   const hour = override ?? clock;
   const light = useMemo(() => lightingAt(hour), [hour]);
+
+  // ---- Opening sequence: loader -> lights flicker on while the name types -> camera glides out -> UI in
+  const INTRO_LENGTH = 5.4; // seconds; matches INTRO_HOLD + INTRO_GLIDE in CameraRig
+  const [phase, setPhase] = useState<'loading' | 'intro' | 'ready'>('loading');
+  const [introStart, setIntroStart] = useState(0);
+  const { active, progress } = useProgress();
+  const mountedAt = useRef(0);
+  useEffect(() => { mountedAt.current = performance.now(); }, []);
+  useEffect(() => {
+    if (phase !== 'loading') return;
+    // start once everything has loaded and stayed loaded for a moment (or after 6 s whatever happens)
+    const done = !active && (progress >= 100 || performance.now() - mountedAt.current > 6000);
+    const id = setTimeout(() => {
+      if (!done) return;
+      const skip = location.hash.length > 1 || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (skip) { setPhase('ready'); return; }
+      setIntroStart(performance.now() / 1000);
+      setPhase('intro');
+    }, 450);
+    const fallback = setTimeout(() => setPhase((p) => (p === 'loading' ? 'ready' : p)), 15000);
+    return () => { clearTimeout(id); clearTimeout(fallback); };
+  }, [phase, active, progress]);
+  useEffect(() => {
+    if (phase !== 'intro') return;
+    const id = setTimeout(() => setPhase('ready'), INTRO_LENGTH * 1000);
+    return () => clearTimeout(id);
+  }, [phase]);
+
+  // ---- "Play the day": run the lighting through 24 hours in a few seconds, then back to live time
+  const lapse = useRef<number | null>(null);
+  const playDay = useCallback(() => {
+    if (lapse.current) cancelAnimationFrame(lapse.current);
+    const start = performance.now(), base = override ?? localHour(), LEN = 9000;
+    let last = 0;
+    const tick = (now: number) => {
+      const k = Math.min(1, (now - start) / LEN);
+      if (now - last > 33 || k === 1) {
+        last = now;
+        const e = k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
+        setOverride((base + 24 * e) % 24);
+      }
+      if (k < 1) lapse.current = requestAnimationFrame(tick);
+      else { lapse.current = null; setOverride(null); }
+    };
+    lapse.current = requestAnimationFrame(tick);
+  }, [override]);
+  useEffect(() => () => { if (lapse.current) cancelAnimationFrame(lapse.current); }, []);
 
   const go = useCallback((v: ViewId) => {
     setView(v);
@@ -80,7 +128,7 @@ export default function Portfolio() {
 
   return (
     <>
-      <header>
+      <header data-show={phase === 'ready'}>
         <div className="who"><b>{OWNER.name}</b><span>{OWNER.role}</span></div>
         <nav aria-label="Sections">
           {VIEW_ORDER.map((v) => (
@@ -90,19 +138,30 @@ export default function Portfolio() {
       </header>
 
       <div className="stage" onPointerMove={moveTip}>
-        <Studio view={view} project={project} fontsReady={fontsReady} light={light} go={go} setHover={setHover} selectProject={setProject} />
-        <div className="clock">
+        <Studio view={view} project={project} fontsReady={fontsReady} light={light} go={go} setHover={setHover} selectProject={setProject}
+          phase={phase} introStart={introStart} playDay={playDay} />
+        <div className="clock" data-show={phase === 'ready'}>
           <label htmlFor="hour">
             <b>{formatHour(hour)}</b> <span>{light.label}{override === null ? ' · your time' : ''}</span>
           </label>
           <input id="hour" type="range" min={0} max={23.75} step={0.25} value={hour} aria-label="Time of day"
             onChange={(e) => setOverride(Number(e.target.value))} />
-          {override !== null && <button onClick={() => setOverride(null)}>Live</button>}
+          {override !== null ? <button onClick={() => { if (lapse.current) cancelAnimationFrame(lapse.current); lapse.current = null; setOverride(null); }}>Live</button>
+            : <button onClick={playDay} title="Play the whole day in a few seconds">Play the day</button>}
         </div>
+        {/* lights coming on, and the loading screen */}
+        <div className={`blackout ${phase}`} aria-hidden="true" />
+        <div className={`loader ${phase === 'loading' ? '' : 'gone'}`} role="status" aria-live="polite">
+          <b>{OWNER.name}</b>
+          <span>{OWNER.role}</span>
+          <div className="bar"><i style={{ width: `${Math.round(progress)}%` }} /></div>
+          <small>Setting up the studio · {Math.round(progress)}%</small>
+        </div>
+        {phase === 'intro' && <button className="skip" onClick={() => setPhase('ready')}>Skip intro</button>}
         <div ref={tipRef} className="tip" style={{ opacity: hover ? 1 : 0 }}>{hover}</div>
       </div>
 
-      <div className="panel">
+      <div className="panel" data-show={phase === 'ready'}>
         {view === 'overview' && (
           <section>
             <h1>Come into the studio</h1>

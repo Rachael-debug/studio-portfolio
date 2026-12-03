@@ -10,6 +10,12 @@ export type StudioState = {
   /** Time-of-day lighting: which baked moods to blend, plus settings for the live-lit parts. */
   light: Lighting;
   go: (v: ViewId) => void;
+  /** Opening sequence: 'loading' (hold on the monitor), 'intro' (lights up, camera glides out), 'ready'. */
+  phase: 'loading' | 'intro' | 'ready';
+  /** performance.now() / 1000 when the intro started. */
+  introStart: number;
+  /** Play the whole day as a time-lapse. */
+  playDay: () => void;
   selectProject: (i: number) => void;
   setHover: (label: string | null) => void;
 };

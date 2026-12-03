@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { Hotspot, useCanvasTexture, useImage } from './helpers';
 import { useStudio } from './StudioContext';
 import { ABOUT, OWNER, POLAROIDS, PROJECTS } from '@/lib/content';
-import { drawArt, drawBoard, drawCalendar, drawIdle, drawLaptop, drawLoading, drawNameCard, drawPhoto, drawPolaroid, drawSketchbook, drawSticker, drawSticky, drawSwatches, type Draw } from '@/lib/draw';
+import { drawArt, drawBoard, drawCalendar, drawIdle, drawIntro, drawLaptop, drawLoading, drawNameCard, drawPhoto, drawPolaroid, drawSketchbook, drawSticker, drawSticky, drawSwatches, type Draw } from '@/lib/draw';
 import { stackIcon } from '@/lib/stack';
 
 /*
@@ -104,7 +104,7 @@ function LiveSite({ loaded, onLoad }: { loaded: boolean; onLoad: () => void }) {
   has loaded over it.
 */
 function MonitorScreen() {
-  const { project, view } = useStudio();
+  const { project, view, phase, introStart } = useStudio();
   const p = PROJECTS[project];
   const [loaded, setLoaded] = useState(false);
   const since = useRef(0);
@@ -122,10 +122,11 @@ function MonitorScreen() {
     const now = performance.now() / 1000;
     if (now - last.current < 1 / 30) return; // 30 fps is plenty for a screen
     last.current = now;
-    if (view === 'work' && loaded) return; // the live site covers it
+    if (phase === 'ready' && view === 'work' && loaded) return; // the live site covers it
     const g = canvas.getContext('2d')!;
     const t = now - since.current;
-    const draw = view === 'work' ? drawLoading(p, t, p.embed === false) : drawIdle(p, now);
+    const draw = phase !== 'ready' ? drawIntro(phase === 'intro' ? now - introStart : 0)
+      : view === 'work' ? drawLoading(p, t, p.embed === false) : drawIdle(p, now);
     draw(g, canvas.width, canvas.height);
     tex.needsUpdate = true;
   });
@@ -298,7 +299,17 @@ function Polaroid({ index, position, tilt }: { index: number; position: V3; tilt
 /* Wire, glowing bulbs and the pegged project photos. (Their light on the wall is baked into the model.) */
 function StringLights() {
   const { light } = useStudio();
-  const bulb = useMemo(() => new THREE.Color('#3a332c').lerp(new THREE.Color('#ffe2b0'), light.bulbs), [light.bulbs]);
+  // Bulbs are brighter than white (HDR) when on, so the bloom pass makes them glow; each flickers a little.
+  const bulbMats = useMemo(() => Array.from({ length: 15 }, () => new THREE.MeshBasicMaterial({ toneMapped: false })), []);
+  const off = useMemo(() => new THREE.Color('#3a332c'), []);
+  const on = useMemo(() => new THREE.Color('#ffd9a0'), []);
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    bulbMats.forEach((m, i) => {
+      const flick = 1 + 0.12 * Math.sin(t * (2.3 + i * 0.37) + i * 1.7) * Math.sin(t * (5.1 + i * 0.21));
+      m.color.copy(off).lerp(on, light.bulbs).multiplyScalar(1 + light.bulbs * 2.6 * flick);
+    });
+  });
   const x0 = -3.45, x1 = -1.55, top = 2.74, sag = 0.16;
   const at = (t: number): V3 => [x0 + (x1 - x0) * t, top - sag * (1 - (2 * t - 1) ** 2), 0.06];
   const wire = useMemo(() => {
@@ -314,9 +325,8 @@ function StringLights() {
         <meshBasicMaterial color="#141414" />
       </mesh>
       {bulbs.map((b, i) => (
-        <mesh key={i} position={[b[0], b[1] - 0.02, b[2] + 0.01]}>
+        <mesh key={i} position={[b[0], b[1] - 0.02, b[2] + 0.01]} material={bulbMats[i]}>
           <sphereGeometry args={[0.013, 12, 10]} />
-          <meshBasicMaterial color={bulb} toneMapped={false} />
         </mesh>
       ))}
       {POLAROIDS.map((pi, i) => {

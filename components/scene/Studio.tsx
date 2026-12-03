@@ -9,6 +9,7 @@ import { Blinds, Chair, DeskExtras, DeskLamp, Rug, StringLights } from './Atmosp
 import { CameraRig } from './CameraRig';
 import { StudioModel } from './StudioModel';
 import { Overlays } from './Overlays';
+import { Ambience } from './Ambience';
 
 /**
  * true  = the Blender model in public/models/studio.glb (baked light, the polished look)
@@ -51,6 +52,7 @@ function BakedStudio({ light }: { light: StudioState['light'] }) {
       <directionalLight color={new THREE.Color(...light.sun)} intensity={light.sunI} position={SUN} />
       <StudioModel />
       <Overlays />
+      <Ambience />
     </>
   );
 }

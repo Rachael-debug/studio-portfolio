@@ -8,6 +8,7 @@ import { useStudio } from './StudioContext';
 
 export const MODEL_URL = '/models/studio.glb';
 const lightUrl = (p: Preset, mesh: string) => `/models/light/${p}_${mesh}.jpg`;
+const sway = { value: 0 };
 
 /*
   The room built and light-baked in Blender (blender/build_studio.py).
@@ -78,14 +79,27 @@ export function StudioModel({ url = MODEL_URL }: { url?: string }) {
         old.map?.dispose();
         old.dispose();
       } else if (mesh.name.startsWith('live')) {
-        mesh.material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.6 });
+        // Plants sway gently: a small wind wobble added in the vertex shader.
+        const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.6 });
+        m.onBeforeCompile = (shader) => {
+          shader.uniforms.uTime = sway;
+          shader.vertexShader = 'uniform float uTime;\n' + shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+             float w = sin(uTime * 1.1 + position.y * 5.0 + position.x * 3.0) * 0.5 + sin(uTime * 2.3 + position.z * 7.0) * 0.25;
+             transformed.x += w * 0.004;
+             transformed.z += cos(uTime * 0.9 + position.y * 4.0) * 0.003;`,
+          );
+        };
+        mesh.material = m;
         old.dispose();
       }
     });
     return out;
   }, [scene]);
 
-  useFrame(() => {
+  useFrame(({ clock }) => {
+    sway.value = clock.elapsedTime;
     for (const m of materials) {
       const set = maps[m.userData.mesh as 'baked_room' | 'baked_desk'];
       m.uniforms.mapA.value = set[light.a];

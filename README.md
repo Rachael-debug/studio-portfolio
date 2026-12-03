@@ -39,6 +39,18 @@ change every time that site is rebuilt, and the PNGs are large (about 0.7 MB eac
 
 If an image can't load, the monitor and polaroid fall back to a coloured card with the project name.
 
+## Opening, atmosphere and "play the day"
+
+- **Opening sequence** (`Portfolio.tsx` + `CameraRig.tsx`): a loader with real progress, then the lights
+  flicker on while your name types out on the monitor, and the camera glides back to the studio before the
+  interface slides in. Visitors can skip it; it's skipped for deep links (`/#work`) and for people who
+  prefer reduced motion. Timings: `INTRO_HOLD` / `INTRO_GLIDE` in `CameraRig.tsx`.
+- **Atmosphere** (`components/scene/Ambience.tsx`): a soft shaft of sunlight through the blinds with dust
+  drifting in it, steam off the mug, swaying plants, flickering string-light bulbs, and a post-processing
+  pass (bloom, vignette, fine grain). On phones the bloom pass is skipped and there's less dust.
+- **Play the day**: click the wall clock (or the button by the time slider) and the studio runs through
+  24 hours in about nine seconds, then returns to the visitor's own time.
+
 ## Time of day
 
 The room is baked in four lighting moods: morning, afternoon, sunset and night

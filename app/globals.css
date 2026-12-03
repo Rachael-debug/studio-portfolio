@@ -125,3 +125,39 @@ ol.steps span { color: var(--mute); font-size: 15px; }
   .clock input { width: 90px; }
   .clock label span { display: none; }
 }
+
+/* ---- opening sequence ---- */
+header, .panel, .clock { transition: opacity 0.7s ease, transform 0.7s cubic-bezier(.2,.8,.2,1); }
+header[data-show="false"] { opacity: 0; transform: translateY(-18px); pointer-events: none; }
+.panel[data-show="false"] { opacity: 0; transform: translateY(24px); pointer-events: none; }
+.clock[data-show="false"] { opacity: 0; transform: translateY(16px); pointer-events: none; }
+.panel[data-show="true"] { transition-delay: 0.15s; }
+.clock[data-show="true"] { transition-delay: 0.3s; }
+
+.blackout { position: absolute; inset: 0; z-index: 15; background: #050404; pointer-events: none; opacity: 0; }
+.blackout.loading { opacity: 1; }
+.blackout.intro { animation: lights-on 1.7s ease-out forwards; }
+@keyframes lights-on {
+  0% { opacity: 1; } 12% { opacity: 0.55; } 16% { opacity: 0.95; } 30% { opacity: 0.4; }
+  34% { opacity: 0.75; } 55% { opacity: 0.15; } 100% { opacity: 0; }
+}
+
+.loader {
+  position: absolute; inset: 0; z-index: 50; display: grid; place-content: center; justify-items: center; gap: 8px;
+  text-align: center; padding: 24px; transition: opacity 0.6s ease, visibility 0.6s; pointer-events: none;
+}
+.loader.gone { opacity: 0; visibility: hidden; }
+.loader b { font: 700 clamp(30px, 6vw, 52px)/1.05 Tektur, "Inter Tight", sans-serif; letter-spacing: -0.01em; }
+.loader span { color: var(--mute); font-size: 16px; }
+.loader .bar { width: min(280px, 70vw); height: 3px; border-radius: 3px; background: rgba(255,255,255,.12); margin-top: 18px; overflow: hidden; }
+.loader .bar i { display: block; height: 100%; background: var(--accent); transition: width 0.3s ease; }
+.loader small { color: var(--mute); font-size: 13px; font-variant-numeric: tabular-nums; }
+
+.skip {
+  position: absolute; z-index: 40; right: max(16px, 2vw); bottom: max(16px, 3vh);
+  font: 600 13px Inter, sans-serif; color: var(--ink); cursor: pointer; border-radius: 999px; padding: 0 16px; min-height: 38px;
+  background: var(--glass-sheen), var(--glass-tint); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-edge); animation: fade-in 0.6s 1s both;
+}
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .blackout.intro { animation: none; opacity: 0; } }
