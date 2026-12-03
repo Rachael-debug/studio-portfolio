@@ -77,9 +77,11 @@ To change a mood, edit its entry in `PRESETS`, then re-bake (all four, or one wi
 In the Work view the monitor plays a browser-style loading animation while the current project's
 site loads in an iframe laid over it
 (`LiveSite` in `Overlays.tsx`), scaled to the screen every frame, so visitors can scroll and click it.
-The current project's site starts loading in the background as soon as the studio is ready, so it's
-already there when someone opens Work. Outside Work it's hidden and the monitor shows a calm
-"screensaver" for the project. All nine sites allowed
+The current project's site loads as soon as the studio is ready and stays on the monitor in every view.
+Each frame it is warped onto the monitor's four on-screen corners (a CSS perspective transform), so it
+matches the screen from any angle. Outside Work it's view-only, so a click opens Work. Because the
+site is a page layer, it can't be tucked behind 3D objects: if something stands in front of the screen,
+the drawn screen shows instead (`LiveSite` in `Overlays.tsx`). All nine sites allowed
 embedding when this was built; if one later adds `X-Frame-Options` or a `frame-ancestors` policy,
 set `embed: false` for it.
 

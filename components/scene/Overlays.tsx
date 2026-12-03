@@ -49,44 +49,86 @@ function HitArea({ size, position, rotation }: { size: [number, number]; positio
 }
 
 /*
-  The live website, in an iframe laid over the monitor.
-  In the Work view the camera faces the screen straight on, so a flat overlay, centred on the
-  screen and scaled every frame to its on-screen width, lines up exactly (and keeps text crisp).
-  It is only mounted in the Work view, so the sites don't load until someone asks to see the work.
-  Until the page has loaded (or if a site refuses to be embedded), the screenshot shows underneath.
+  The live website, in an iframe drawn over the monitor from any camera angle.
+
+  Each frame the monitor screen's four corners are projected to the page, and the iframe is warped onto
+  them with a CSS perspective (homography) transform, so it matches the screen whether you look at it
+  straight on (Work) or from across the room (Studio). The site loads once the studio is ready and stays
+  loaded. Outside Work it is view-only, so a click goes through to the 3D monitor and opens Work.
+  The iframe is a page layer, so it can't be hidden behind 3D objects; when something stands between the
+  camera and the screen (the chair, on some phone views), the drawn screen is shown instead.
 */
 const SITE_W = 1280, SITE_H = 612;
 const SCREEN_CENTER: V3 = [-0.3, 1.17, 0.2162];
-const SCREEN_W = 0.92;
-function LiveSite({ loaded, onLoad }: { loaded: boolean; onLoad: () => void }) {
+const SCREEN_W = 0.92, SCREEN_H = 0.44;
+
+// projective transform that maps the rectangle (0,0)-(w,h) onto four points (from "CSS3D quad mapping")
+type M3 = number[];
+const adj = (m: M3): M3 => [m[4] * m[8] - m[5] * m[7], m[2] * m[7] - m[1] * m[8], m[1] * m[5] - m[2] * m[4], m[5] * m[6] - m[3] * m[8], m[0] * m[8] - m[2] * m[6], m[2] * m[3] - m[0] * m[5], m[3] * m[7] - m[4] * m[6], m[1] * m[6] - m[0] * m[7], m[0] * m[4] - m[1] * m[3]];
+const mul = (a: M3, b: M3): M3 => { const c = Array(9).fill(0); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) c[3 * i + j] += a[3 * i + k] * b[3 * k + j]; return c; };
+const mulv = (m: M3, v: number[]) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
+const basis = (p: number[]): M3 => { const m = [p[0], p[2], p[4], p[1], p[3], p[5], 1, 1, 1]; const v = mulv(adj(m), [p[6], p[7], 1]); return mul(m, [v[0], 0, 0, 0, v[1], 0, 0, 0, v[2]]); };
+function quadMatrix(w: number, h: number, dst: number[]) {
+  const t = mul(basis(dst), adj(basis([0, 0, w, 0, w, h, 0, h])));
+  for (let i = 0; i < 9; i++) t[i] /= t[8];
+  return `matrix3d(${t[0]},${t[3]},0,${t[6]},${t[1]},${t[4]},0,${t[7]},0,0,1,0,${t[2]},${t[5]},0,${t[8]})`;
+}
+
+function LiveSite({ loaded, onLoad, visibleRef }: { loaded: boolean; onLoad: () => void; visibleRef: React.MutableRefObject<boolean> }) {
   const { view, project, phase } = useStudio();
   const p = PROJECTS[project];
   const inner = useRef<HTMLDivElement>(null);
-  const left = useMemo(() => new THREE.Vector3(), []);
-  const right = useMemo(() => new THREE.Vector3(), []);
-  useFrame(({ camera, size }) => {
-    if (!inner.current) return;
-    left.set(SCREEN_CENTER[0] - SCREEN_W / 2, SCREEN_CENTER[1], SCREEN_CENTER[2]).project(camera);
-    right.set(SCREEN_CENTER[0] + SCREEN_W / 2, SCREEN_CENTER[1], SCREEN_CENTER[2]).project(camera);
-    const px = ((right.x - left.x) / 2) * size.width;
-    inner.current.style.transform = `scale(${px / SITE_W})`;
+  const corners = useMemo(() => {
+    const [cx, cy, cz] = SCREEN_CENTER, hw = SCREEN_W / 2, hh = SCREEN_H / 2;
+    return [[cx - hw, cy + hh, cz], [cx + hw, cy + hh, cz], [cx + hw, cy - hh, cz], [cx - hw, cy - hh, cz]].map((c) => new THREE.Vector3(...c));
+  }, []);
+  // points across the screen used to check whether anything stands in front of it
+  const samples = useMemo(() => {
+    const out: THREE.Vector3[] = [];
+    for (const fx of [-0.42, 0, 0.42]) for (const fy of [-0.4, 0, 0.4]) out.push(new THREE.Vector3(SCREEN_CENTER[0] + fx * SCREEN_W, SCREEN_CENTER[1] + fy * SCREEN_H, SCREEN_CENTER[2]));
+    return out;
+  }, []);
+  const tmp = useMemo(() => new THREE.Vector3(), []);
+  const ray = useMemo(() => { const r = new THREE.Raycaster(); (r as THREE.Raycaster & { firstHitOnly?: boolean }).firstHitOnly = true; return r; }, []);
+  const occlusion = useRef({ at: 0, blocked: false, cam: new THREE.Vector3(1e9, 0, 0) });
+
+  useFrame(({ camera, size, scene }) => {
+    const el = inner.current;
+    if (!el) return;
+    // in front of the screen at all?
+    const facing = camera.position.z > SCREEN_CENTER[2] + 0.02;
+    const px: number[] = [];
+    let behind = false;
+    for (const c of corners) {
+      tmp.copy(c).project(camera);
+      if (tmp.z > 1 || tmp.z < -1) behind = true;
+      px.push(((tmp.x + 1) / 2) * size.width, ((1 - tmp.y) / 2) * size.height);
+    }
+    // anything between the camera and the screen? (checked a few times a second, or when the camera moves)
+    const o = occlusion.current, now = performance.now();
+    if (now - o.at > 250 || o.cam.distanceToSquared(camera.position) > 1e-4) {
+      o.at = now;
+      o.cam.copy(camera.position);
+      const blockers = ['baked_desk', 'baked_room'].map((n) => scene.getObjectByName(n)).filter(Boolean) as THREE.Object3D[];
+      o.blocked = blockers.length > 0 && samples.some((pt) => {
+        const d = camera.position.distanceTo(pt);
+        ray.set(camera.position, tmp.copy(pt).sub(camera.position).normalize());
+        ray.far = d - 0.01;
+        return ray.intersectObjects(blockers, false).length > 0;
+      });
+    }
+    const show = facing && !behind && !o.blocked;
+    visibleRef.current = show && loaded;
+    el.style.visibility = show ? 'visible' : 'hidden';
+    el.style.pointerEvents = show && view === 'work' ? 'auto' : 'none';
+    if (show) el.style.transform = quadMatrix(SITE_W, SITE_H, px);
   });
-  // Mounted as soon as the studio is ready, so the current project's site is already loaded by the
-  // time someone opens Work. Outside Work it stays hidden (but keeps its page).
+
   if (phase !== 'ready' || p.embed === false) return null;
-  const shown = view === 'work';
   return (
-    <Html position={SCREEN_CENTER} zIndexRange={[10, 0]}>
-      {/* zero-size anchor at the screen centre; only the scaled page itself takes clicks */}
+    <Html calculatePosition={() => [0, 0]} zIndexRange={[10, 0]}>
       <div style={{ width: 0, height: 0, pointerEvents: 'none' }}>
-        <div
-          ref={inner}
-          style={{
-            position: 'absolute', left: -SITE_W / 2, top: -SITE_H / 2, width: SITE_W, height: SITE_H,
-            transformOrigin: 'center center', transform: 'scale(0)', pointerEvents: shown ? 'auto' : 'none',
-            visibility: shown ? 'visible' : 'hidden',
-          }}
-        >
+        <div ref={inner} style={{ position: 'absolute', left: 0, top: 0, width: SITE_W, height: SITE_H, transformOrigin: '0 0', visibility: 'hidden', pointerEvents: 'none' }}>
           <iframe
             key={p.url}
             src={p.url}
@@ -111,6 +153,7 @@ function MonitorScreen() {
   const { project, view, phase, introStart } = useStudio();
   const p = PROJECTS[project];
   const [loaded, setLoaded] = useState(false);
+  const liveShown = useRef(false);
   const since = useRef(0);
   useEffect(() => { setLoaded(false); }, [project]);
   useEffect(() => { since.current = performance.now() / 1000; }, [project, view]);
@@ -127,7 +170,7 @@ function MonitorScreen() {
     const now = performance.now() / 1000;
     if (now - last.current < 1 / 30) return; // 30 fps is plenty for a screen
     last.current = now;
-    if (phase === 'ready' && view === 'work' && loaded) return; // the live site covers it
+    if (phase === 'ready' && liveShown.current) return; // the live site covers it
     const g = canvas.getContext('2d')!;
     const t = now - since.current;
     const draw = phase !== 'ready' ? drawIntro(phase === 'intro' ? now - introStart : 0)
@@ -142,7 +185,7 @@ function MonitorScreen() {
         <HitArea size={[0.96, 0.48]} position={[-0.3, 1.17, 0.2153]} />
         <Sheet tex={tex} size={[0.92, 0.44]} position={[-0.3, 1.17, 0.2158]} glow />
       </Hotspot>
-      <LiveSite loaded={loaded} onLoad={() => setLoaded(true)} />
+      <LiveSite loaded={loaded} onLoad={() => setLoaded(true)} visibleRef={liveShown} />
     </>
   );
 }
