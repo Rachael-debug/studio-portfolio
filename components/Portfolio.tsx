@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ABOUT, OWNER, PROCESS, PROJECTS, VIEWS, VIEW_ORDER, type ViewId } from '@/lib/content';
 import { formatHour, lightingAt, localHour } from '@/lib/lighting';
 import { useProgress } from '@react-three/drei';
+import { sound, soundPref } from '@/lib/sound';
 
 // WebGL only runs in the browser, so the scene skips server rendering.
 const Studio = dynamic(() => import('./scene/Studio'), {
@@ -16,7 +17,10 @@ const isView = (v: string): v is ViewId => v in VIEWS;
 export default function Portfolio() {
   const [view, setView] = useState<ViewId>('overview');
   const [project, setProject] = useState(0);
-  const [hover, setHover] = useState<string | null>(null);
+  const [hover, setHoverState] = useState<string | null>(null);
+  const setHover = useCallback((label: string | null) => { if (label) sound?.hover(); setHoverState(label); }, []);
+  const [soundOn, setSoundOn] = useState(false);
+  const [canEnter, setCanEnter] = useState(false);
   const [fontsReady, setFontsReady] = useState(false);
   const [copied, setCopied] = useState('Copy email');
   const tipRef = useRef<HTMLDivElement>(null);
@@ -46,8 +50,7 @@ export default function Portfolio() {
       if (!done) return;
       const skip = location.hash.length > 1 || matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (skip) { setPhase('ready'); return; }
-      setIntroStart(performance.now() / 1000);
-      setPhase('intro');
+      setCanEnter(true); // show "Enter with sound" / "Enter quietly"
     }, 450);
     const fallback = setTimeout(() => setPhase((p) => (p === 'loading' ? 'ready' : p)), 15000);
     return () => { clearTimeout(id); clearTimeout(fallback); };
@@ -58,11 +61,51 @@ export default function Portfolio() {
     return () => clearTimeout(id);
   }, [phase]);
 
+  // ---- Sound
+  const enter = useCallback(async (withSound: boolean) => {
+    soundPref.set(withSound);
+    if (withSound) { await sound.enable(); setSoundOn(true); }
+    setIntroStart(performance.now() / 1000);
+    setPhase('intro');
+    // sounds timed to the opening: lights buzz on, keys for the name and role, whoosh as the camera glides out
+    sound.lightsOn();
+    sound.typing(OWNER.name.length, 16, 0.4);
+    sound.typing(OWNER.role.length, 30, 0.4 + OWNER.name.length / 16 + 0.25);
+    setTimeout(() => sound.whoosh(3.2), 1900);
+  }, []);
+  const toggleSound = useCallback(async () => {
+    if (sound.on) { sound.disable(); setSoundOn(false); soundPref.set(false); }
+    else { await sound.enable(); setSoundOn(true); soundPref.set(true); }
+  }, []);
+  // someone who chose sound before, arriving on a deep link: start it on their first click
+  useEffect(() => {
+    if (soundPref.get() !== true) return;
+    const first = async () => { if (!sound.on) { await sound.enable(); setSoundOn(true); } };
+    addEventListener('pointerdown', first, { once: true });
+    return () => removeEventListener('pointerdown', first);
+  }, []);
+  // a click for every button and link
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => { if ((e.target as HTMLElement).closest('button, a, input')) sound.click(); };
+    addEventListener('pointerdown', onDown);
+    return () => removeEventListener('pointerdown', onDown);
+  }, []);
+  // pinboard pieces pop on when About opens (matches the animation timing in Overlays.tsx)
+  useEffect(() => { if (view === 'about' && phase === 'ready') sound.pops(13, 0.35, 0.07); }, [view, phase]);
+  // birds by day, crickets by night
+  useEffect(() => {
+    const birds = { morning: 1, afternoon: 0.5, evening: 0.15, night: 0 };
+    const crickets = { morning: 0, afternoon: 0, evening: 0.6, night: 1 };
+    const mix = (m: Record<string, number>) => m[light.a] + (m[light.b] - m[light.a]) * light.t;
+    sound?.setAmbience({ birds: mix(birds), crickets: mix(crickets) });
+  }, [light]);
+
   // ---- "Play the day": run the lighting through 24 hours in a few seconds, then back to live time
   const lapse = useRef<number | null>(null);
   const playDay = useCallback(() => {
     if (lapse.current) cancelAnimationFrame(lapse.current);
     const start = performance.now(), base = override ?? localHour(), LEN = 9000;
+    sound.timeLapse(LEN / 1000);
     let last = 0;
     const tick = (now: number) => {
       const k = Math.min(1, (now - start) / LEN);
@@ -78,7 +121,10 @@ export default function Portfolio() {
   }, [override]);
   useEffect(() => () => { if (lapse.current) cancelAnimationFrame(lapse.current); }, []);
 
+  const viewRef = useRef<ViewId>('overview');
   const go = useCallback((v: ViewId) => {
+    if (v !== viewRef.current) sound?.whoosh(1.5);
+    viewRef.current = v;
     setView(v);
     const hash = v === 'overview' ? '' : '#' + v;
     if (location.hash !== hash) history.replaceState(null, '', hash || location.pathname + location.search);
@@ -86,7 +132,7 @@ export default function Portfolio() {
 
   // Deep links: /#work, /#contact, ...
   useEffect(() => {
-    const sync = () => { const h = location.hash.slice(1); setView(isView(h) ? h : 'overview'); };
+    const sync = () => { const h = location.hash.slice(1); const v = isView(h) ? h : 'overview'; viewRef.current = v; setView(v); };
     sync();
     addEventListener('hashchange', sync);
     return () => removeEventListener('hashchange', sync);
@@ -134,6 +180,14 @@ export default function Portfolio() {
           {VIEW_ORDER.map((v) => (
             <button key={v} aria-current={view === v} onClick={() => go(v)}>{VIEWS[v].label}</button>
           ))}
+          <button className="snd" aria-pressed={soundOn} aria-label={soundOn ? 'Turn sound off' : 'Turn sound on'} onClick={toggleSound}>
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" />
+              {soundOn
+                ? <path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" />
+                : <path d="M16.5 9.5l5 5m0-5l-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />}
+            </svg>
+          </button>
         </nav>
       </header>
 
@@ -151,11 +205,20 @@ export default function Portfolio() {
         </div>
         {/* lights coming on, and the loading screen */}
         <div className={`blackout ${phase}`} aria-hidden="true" />
-        <div className={`loader ${phase === 'loading' ? '' : 'gone'}`} role="status" aria-live="polite">
+        <div className={`loader ${phase === 'loading' ? '' : 'gone'} ${canEnter ? 'can-enter' : ''}`} role="status" aria-live="polite">
           <b>{OWNER.name}</b>
           <span>{OWNER.role}</span>
-          <div className="bar"><i style={{ width: `${Math.round(progress)}%` }} /></div>
-          <small>Setting up the studio · {Math.round(progress)}%</small>
+          {canEnter ? (
+            <div className="enter">
+              <button className="btn main" onClick={() => enter(true)}>Enter with sound</button>
+              <button className="btn" onClick={() => enter(false)}>Enter quietly</button>
+            </div>
+          ) : (
+            <>
+              <div className="bar"><i style={{ width: `${Math.round(progress)}%` }} /></div>
+              <small>Setting up the studio · {Math.round(progress)}%</small>
+            </>
+          )}
         </div>
         {phase === 'intro' && <button className="skip" onClick={() => setPhase('ready')}>Skip intro</button>}
         <div ref={tipRef} className="tip" style={{ opacity: hover ? 1 : 0 }}>{hover}</div>

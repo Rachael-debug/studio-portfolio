@@ -59,7 +59,7 @@ const SITE_W = 1280, SITE_H = 612;
 const SCREEN_CENTER: V3 = [-0.3, 1.17, 0.2162];
 const SCREEN_W = 0.92;
 function LiveSite({ loaded, onLoad }: { loaded: boolean; onLoad: () => void }) {
-  const { view, project } = useStudio();
+  const { view, project, phase } = useStudio();
   const p = PROJECTS[project];
   const inner = useRef<HTMLDivElement>(null);
   const left = useMemo(() => new THREE.Vector3(), []);
@@ -71,7 +71,10 @@ function LiveSite({ loaded, onLoad }: { loaded: boolean; onLoad: () => void }) {
     const px = ((right.x - left.x) / 2) * size.width;
     inner.current.style.transform = `scale(${px / SITE_W})`;
   });
-  if (view !== 'work' || p.embed === false) return null;
+  // Mounted as soon as the studio is ready, so the current project's site is already loaded by the
+  // time someone opens Work. Outside Work it stays hidden (but keeps its page).
+  if (phase !== 'ready' || p.embed === false) return null;
+  const shown = view === 'work';
   return (
     <Html position={SCREEN_CENTER} zIndexRange={[10, 0]}>
       {/* zero-size anchor at the screen centre; only the scaled page itself takes clicks */}
@@ -80,7 +83,8 @@ function LiveSite({ loaded, onLoad }: { loaded: boolean; onLoad: () => void }) {
           ref={inner}
           style={{
             position: 'absolute', left: -SITE_W / 2, top: -SITE_H / 2, width: SITE_W, height: SITE_H,
-            transformOrigin: 'center center', transform: 'scale(0)', pointerEvents: 'auto',
+            transformOrigin: 'center center', transform: 'scale(0)', pointerEvents: shown ? 'auto' : 'none',
+            visibility: shown ? 'visible' : 'hidden',
           }}
         >
           <iframe
@@ -108,7 +112,8 @@ function MonitorScreen() {
   const p = PROJECTS[project];
   const [loaded, setLoaded] = useState(false);
   const since = useRef(0);
-  useEffect(() => { setLoaded(false); since.current = performance.now() / 1000; }, [project, view]);
+  useEffect(() => { setLoaded(false); }, [project]);
+  useEffect(() => { since.current = performance.now() / 1000; }, [project, view]);
   const { canvas, tex } = useMemo(() => {
     const c = document.createElement('canvas');
     c.width = 1024; c.height = 490;

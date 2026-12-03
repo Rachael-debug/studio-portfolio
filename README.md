@@ -51,6 +51,17 @@ If an image can't load, the monitor and polaroid fall back to a coloured card wi
 - **Play the day**: click the wall clock (or the button by the time slider) and the studio runs through
   24 hours in about nine seconds, then returns to the visitor's own time.
 
+## Sound
+
+Everything you hear is synthesised in the browser with the Web Audio API (`lib/sound.ts`), so there are
+no audio files to host or license: soft room tone, birds by day and crickets at night (following the
+lighting), the lights buzzing on in the intro, keyboard taps as the name types, a whoosh on each camera
+move, clicks and hover blips, pops as the pinboard fills, and clock ticks plus a chime for "Play the day".
+
+Browsers only allow sound after a click, so the loading screen ends with **Enter with sound** /
+**Enter quietly**, and the speaker button in the header turns it on or off. The choice is remembered
+in that browser. Volumes and pitches are plain numbers in `lib/sound.ts`.
+
 ## Time of day
 
 The room is baked in four lighting moods: morning, afternoon, sunset and night
@@ -66,7 +77,9 @@ To change a mood, edit its entry in `PRESETS`, then re-bake (all four, or one wi
 In the Work view the monitor plays a browser-style loading animation while the current project's
 site loads in an iframe laid over it
 (`LiveSite` in `Overlays.tsx`), scaled to the screen every frame, so visitors can scroll and click it.
-It only loads in the Work view. Outside Work, the monitor shows a calm "screensaver" for the project. All nine sites allowed
+The current project's site starts loading in the background as soon as the studio is ready, so it's
+already there when someone opens Work. Outside Work it's hidden and the monitor shows a calm
+"screensaver" for the project. All nine sites allowed
 embedding when this was built; if one later adds `X-Frame-Options` or a `frame-ancestors` policy,
 set `embed: false` for it.
 

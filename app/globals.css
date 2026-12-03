@@ -161,3 +161,13 @@ header[data-show="false"] { opacity: 0; transform: translateY(-18px); pointer-ev
 }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .blackout.intro { animation: none; opacity: 0; } }
+
+/* enter buttons on the loading screen */
+.loader.can-enter { pointer-events: auto; }
+.loader .enter { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 22px; animation: fade-in 0.5s both; }
+.loader .enter .btn { min-height: 48px; padding: 0 22px; }
+
+/* sound toggle in the nav */
+nav .snd { display: inline-grid; place-items: center; width: 40px; padding: 0; }
+nav .snd[aria-pressed="true"] { color: var(--accent); border-color: rgba(255, 216, 74, 0.5); }
+@media (max-width: 600px) { nav .snd { width: 36px; } }
