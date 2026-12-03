@@ -120,6 +120,15 @@ def make_textures():
         px[x, y] = tuple(max(0, min(255, c + k)) for c in p)
     im.save(os.path.join(TEX, 'rug.png'))
 
+    # cork pinboard
+    W = 1024
+    im = Image.new('RGB', (W, W), (184, 138, 90)); px = im.load()
+    for _ in range(260000):
+        x, y = int(r.random() * W), int(r.random() * W)
+        k = r.random()
+        px[x, y] = (122, 84, 48) if k < 0.35 else (214, 172, 122) if k < 0.6 else (160, 112, 68)
+    im.filter(ImageFilter.GaussianBlur(0.5)).save(os.path.join(TEX, 'cork.png'))
+
 make_textures()
 
 # ---------------------------------------------------------------- materials
@@ -157,6 +166,8 @@ M = dict(
     trim=mat('trim_white', '#f2ede8', 0.5),
     floor=mat('floor_planks', '#ffffff', 0.7, tex='floor.png', tex_scale=(1, 1)),
     rug=mat('rug', '#ffffff', 1.0, tex='rug.png'),
+    cork=mat('cork', '#ffffff', 0.95, tex='cork.png'),
+    walnut=mat('walnut', '#4a2f1c', 0.5),
     oak=mat('oak', '#ffffff', 0.45, tex='oak.png'),
     frame=mat('steel_black', '#1d1d1e', 0.45, 0.5),
     black=mat('plastic_black', '#141516', 0.4),
@@ -216,7 +227,7 @@ def new_bm(uv=True):
         bm.loops.layers.uv.new('UVMap')
     return bm
 
-def box(name, size, pos, material, group='desk', rot=(0, 0, 0), bevel=0.006, uv_scale=None):
+def box(name, size, pos, material, group='desk', rot=(0, 0, 0), bevel=0.006, uv_scale=None, uv_front=False):
     bm = new_bm()
     bmesh.ops.create_cube(bm, size=1.0, calc_uvs=True)
     bmesh.ops.scale(bm, vec=Vector(size), verts=bm.verts)
@@ -228,7 +239,8 @@ def box(name, size, pos, material, group='desk', rot=(0, 0, 0), bevel=0.006, uv_
         for f in bm.faces:
             for l in f.loops:
                 co = l.vert.co
-                l[uvl].uv = ((co.x + size[0] / 2) / uv_scale[0], (co.z + size[2] / 2) / uv_scale[1])
+                v = co.y + size[1] / 2 if uv_front else co.z + size[2] / 2
+                l[uvl].uv = ((co.x + size[0] / 2) / uv_scale[0], v / uv_scale[1])
     bmesh.ops.transform(bm, matrix=tmat(pos, rot), verts=bm.verts)
     return finish(name, bm, material, group)
 
@@ -383,9 +395,9 @@ def build_desk():
     p = sh @ Vector((0, -0.07, 0))
     sphere('lamp_bulb_fx', 0.022, tuple(p), M['glow_warm'], 'fx')
 
-    # poster frame and mat (the print itself is drawn by the website)
-    box('poster_frame', (0.72, 0.92, 0.03), (0.12, 1.86, 0.016), mat('frame_black', '#151515', 0.5), bevel=0.006)
-    box('poster_mat', (0.66, 0.86, 0.004), (0.12, 1.86, 0.032), M['paper'], bevel=0)
+    # cork pinboard for the About section (the pinned photo, cards and tags are drawn by the website)
+    box('pinboard_frame', (1.06, 1.06, 0.03), (0.12, 1.93, 0.015), M['walnut'], bevel=0.008)
+    box('pinboard_cork', (1.0, 1.0, 0.006), (0.12, 1.93, 0.03), M['cork'], bevel=0, uv_scale=(1.0, 1.0), uv_front=True)
 
     # left-wall cubbies, books, pots
     def cubby(x, y, s):

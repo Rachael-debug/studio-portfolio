@@ -87,7 +87,7 @@ export default function Portfolio() {
         {view === 'overview' && (
           <section>
             <h1>Come into the studio</h1>
-            <p>I design and build websites that are easy to use and look good on every screen. Have a look around: click the monitor, the photos on the string lights, the poster, the sticky notes or the calendar.</p>
+            <p>I design and build websites that are easy to use and look good on every screen. Have a look around: click the monitor, the photos on the string lights, the pinboard, the sticky notes or the calendar.</p>
             <div className="row">
               <button className="btn main" onClick={() => go('work')}>See my work</button>
               <button className="btn" onClick={() => go('contact')}>Book a call</button>
@@ -100,7 +100,8 @@ export default function Portfolio() {
             <h2>{p.title}</h2>
             <p>{p.text}</p>
             <ul className="tags">{p.tags.map((t) => <li key={t}>{t}</li>)}</ul>
-            <p><a className="link" href={p.url} target="_blank" rel="noreferrer">Visit the live site ↗</a></p>
+            <p className="mute">{p.embed === false ? 'Screenshot shown.' : "That's the live site on the screen. Scroll and click around in it."}</p>
+            <p><a className="link" href={p.url} target="_blank" rel="noreferrer">Open it full size ↗</a></p>
             <div className="row">
               <button className="btn" onClick={() => step(-1)} aria-label="Previous project">← Prev</button>
               <button className="btn main" onClick={() => step(1)} aria-label="Next project">Next →</button>
@@ -113,6 +114,7 @@ export default function Portfolio() {
             <h2>{ABOUT.heading}</h2>
             <p>{ABOUT.text}</p>
             <ul className="skills">{ABOUT.skills.map((s) => <li key={s}>{s}</li>)}</ul>
+            <p className="mute">Hover over the board; the pink note takes you to my contact details.</p>
             <p className="mute">{ABOUT.footnote}</p>
           </section>
         )}

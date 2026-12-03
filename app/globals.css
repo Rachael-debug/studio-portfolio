@@ -31,9 +31,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outlin
 .stage { position: relative; overflow: hidden; background: #241f1b; }
 .stage canvas { display: block; }
 .load { position: absolute; inset: 0; display: grid; place-items: center; color: var(--mute); font-size: 15px; }
-.tip { position: absolute; pointer-events: none; background: var(--ink); color: #1b1a19; font: 600 13px Inter, sans-serif; padding: 4px 10px; border-radius: 6px; transform: translate(14px, -130%); white-space: nowrap; transition: opacity 0.15s; }
+.tip { position: absolute; z-index: 30; pointer-events: none; background: var(--ink); color: #1b1a19; font: 600 13px Inter, sans-serif; padding: 4px 10px; border-radius: 6px; transform: translate(14px, -130%); white-space: nowrap; transition: opacity 0.15s; }
 
-.panel { position: absolute; left: max(16px, 3vw); bottom: max(16px, 3vh); width: min(390px, calc(100% - 32px)); max-height: calc(100% - 120px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; }
+.panel { position: absolute; z-index: 20; left: max(16px, 3vw); bottom: max(16px, 3vh); width: min(390px, calc(100% - 32px)); max-height: calc(100% - 120px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; }
 h1, h2 { font: 700 32px/1.08 Tektur, "Inter Tight", sans-serif; letter-spacing: -0.01em; margin: 0 0 10px; text-wrap: balance; }
 p { margin: 0 0 12px; }
 .mute { color: var(--mute); font-size: 14px; }

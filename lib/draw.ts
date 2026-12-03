@@ -1,5 +1,5 @@
 // 2D canvas drawings used as textures in the 3D scene.
-import { CALENDAR, NOTES, OWNER, Project } from './content';
+import { ABOUT, CALENDAR, NOTES, OWNER, Project } from './content';
 
 type G = CanvasRenderingContext2D;
 export type Draw = (g: G, w: number, h: number) => void;
@@ -302,4 +302,89 @@ export const drawSketchbook: Draw = (g, w, h) => {
   g.font = '600 34px Caveat, cursive';
   g.fillText('this one!', w / 2 + 150, 220);
   g.fillText('nav → bottom bar?', w / 2 + 50, 280);
+};
+
+/* ---------- About pinboard pieces ---------- */
+
+/** Portrait polaroid of you, with a handwritten caption. */
+export const drawPhoto = (img: HTMLImageElement | null): Draw => (g, w, h) => {
+  g.fillStyle = '#f7f4ee';
+  g.fillRect(0, 0, w, h);
+  const pad = w * 0.07, iw = w - pad * 2, ih = h * 0.74;
+  if (img) cover(g, img, pad, pad, iw, ih);
+  else {
+    g.fillStyle = '#2b2825';
+    g.fillRect(pad, pad, iw, ih);
+    g.fillStyle = '#ffd84a';
+    g.font = `700 ${Math.round(w * 0.3)}px Tektur, sans-serif`;
+    const initials = OWNER.name.split(' ').map((s) => s[0]).join('');
+    g.fillText(initials, pad + iw / 2 - g.measureText(initials).width / 2, pad + ih / 2 + w * 0.1);
+  }
+  g.fillStyle = '#2a2622';
+  g.font = `600 ${Math.round(w * 0.11)}px Caveat, cursive`;
+  g.fillText(ABOUT.photoCaption, pad + 6, h - pad * 1.3);
+};
+
+/** Typed index card with your name and role. */
+export const drawNameCard: Draw = (g, w, h) => {
+  g.fillStyle = '#fbfaf6';
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = 'rgba(70,120,190,.35)';
+  g.lineWidth = 2;
+  for (let y = h * 0.42; y < h; y += h * 0.15) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+  g.strokeStyle = 'rgba(200,70,70,.45)';
+  g.beginPath(); g.moveTo(w * 0.07, 0); g.lineTo(w * 0.07, h); g.stroke();
+  g.fillStyle = '#1b1a19';
+  let size = Math.round(h * 0.2);
+  g.font = `700 ${size}px Tektur, "Inter Tight", sans-serif`;
+  while (g.measureText(OWNER.name).width > w * 0.84 && size > 12) { size -= 2; g.font = `700 ${size}px Tektur, "Inter Tight", sans-serif`; }
+  g.fillText(OWNER.name, w * 0.11, h * 0.32);
+  g.fillStyle = '#4a443e';
+  g.font = `500 ${Math.round(h * 0.095)}px Inter, sans-serif`;
+  wrapText(g, OWNER.role, w * 0.11, h * 0.55, w * 0.84, h * 0.15);
+  g.fillStyle = '#ffd84a';
+  g.fillRect(w * 0.11, h * 0.82, w * 0.18, h * 0.04);
+};
+
+/** Square sticky note with handwriting. */
+export const drawSticky = (text: string, color = '#ffd84a'): Draw => (g, w, h) => {
+  g.fillStyle = color;
+  g.fillRect(0, 0, w, h);
+  const grad = g.createLinearGradient(0, h * 0.8, 0, h);
+  grad.addColorStop(0, 'rgba(0,0,0,0)');
+  grad.addColorStop(1, 'rgba(0,0,0,.08)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#2a2622';
+  g.font = `600 ${Math.round(w * 0.15)}px Caveat, cursive`;
+  wrapText(g, text, w * 0.1, h * 0.27, w * 0.82, w * 0.155);
+};
+
+/** Paper tag with a punched hole, for a skill. */
+export const drawTag = (label: string, kraft: boolean): Draw => (g, w, h) => {
+  g.fillStyle = kraft ? '#c9a57a' : '#f4efe6';
+  g.beginPath();
+  g.moveTo(h * 0.35, 0); g.lineTo(w, 0); g.lineTo(w, h); g.lineTo(h * 0.35, h); g.lineTo(0, h * 0.5); g.closePath();
+  g.fill();
+  g.fillStyle = '#7d6a55';
+  g.beginPath(); g.arc(h * 0.38, h * 0.5, h * 0.09, 0, 7); g.fill();
+  g.fillStyle = '#2a2622';
+  let size = Math.round(h * 0.42);
+  g.font = `600 ${size}px Inter, sans-serif`;
+  while (g.measureText(label).width > w - h * 0.75 && size > 10) { size -= 1; g.font = `600 ${size}px Inter, sans-serif`; }
+  g.fillText(label, h * 0.6, h * 0.5 + size * 0.36);
+};
+
+/** Strip of colour chips with their hex codes. */
+export const drawSwatches: Draw = (g, w, h) => {
+  g.fillStyle = '#fbfaf6';
+  g.fillRect(0, 0, w, h);
+  const n = ABOUT.palette.length, cw = (w - 16) / n;
+  ABOUT.palette.forEach((c, i) => {
+    g.fillStyle = c;
+    g.fillRect(8 + i * cw + 3, 8, cw - 6, h * 0.62);
+    g.fillStyle = '#4a443e';
+    g.font = `500 ${Math.round(h * 0.17)}px Inter, sans-serif`;
+    g.fillText(c.toUpperCase(), 8 + i * cw + 6, h - 10);
+  });
 };

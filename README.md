@@ -1,7 +1,7 @@
 # Rachael Akinfoyewa · Studio portfolio
 
 A portfolio site set inside a 3D designer's studio. Built with Next.js, React Three Fiber and Three.js.
-Click the monitor (work), the photos on the string lights (a project each), the poster (about), the sticky-note board (process) or the calendar (contact), and the camera flies over.
+Click the monitor (work, with each project's live site running on the screen), the photos on the string lights (a project each), the cork pinboard (about), the sticky-note board (process) or the calendar (contact), and the camera flies over.
 
 ## Run it
 
@@ -21,6 +21,8 @@ Almost everything you'd change is in **`lib/content.ts`**:
 - `OWNER`: name, role, email, the lines on the poster
 - `PROJECTS`: title, meta line, description, tags, live link, screenshot and fallback colour for each project. The monitor and the polaroids redraw from these. **The descriptions are drafts; rewrite them in your own words.**
 - `POLAROIDS`: which projects hang on the string lights
+- `embed`: set `embed: false` on a project whose site refuses to be shown inside another page; the monitor then shows its screenshot
+- `ABOUT`: the pinboard reads `skills` (paper tags), `note` (sticky note), `photoCaption` and `palette` (colour chips); your photo is `OWNER.photo`
 - `ABOUT`, `PROCESS`, `NOTES` (sticky notes), `CALENDAR` (month and the circled / crossed-out days)
 - `VIEWS`: camera stops. `p` is where the camera stands, `t` is what it looks at, `s` nudges it sideways on wide screens so the object clears the text panel
 
@@ -36,6 +38,14 @@ change every time that site is rebuilt, and the PNGs are large (about 0.7 MB eac
 3. Point each `image` at the local file, e.g. `image: '/projects/lafiamoms.webp'`.
 
 If an image can't load, the monitor and polaroid fall back to a coloured card with the project name.
+
+## Live sites on the monitor
+
+In the Work view the current project's site loads in an iframe laid over the monitor
+(`LiveSite` in `Overlays.tsx`), scaled to the screen every frame, so visitors can scroll and click it.
+It only loads in the Work view. Until it has loaded, the screenshot shows. All nine sites allowed
+embedding when this was built; if one later adds `X-Frame-Options` or a `frame-ancestors` policy,
+set `embed: false` for it.
 
 ## The studio atmosphere
 

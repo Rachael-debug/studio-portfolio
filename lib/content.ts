@@ -12,6 +12,8 @@ export const OWNER = {
   github: { label: '@Rachael-debug', href: 'https://github.com/Rachael-debug' },
   linkedin: { label: '@rachael-akinfoyewa', href: 'https://www.linkedin.com/in/rachael-akinfoyewa/' },
   resume: 'https://builtbyiyanu.vercel.app/assets/Rachael-Resume-A-4eacbc3c.pdf',
+  /** Your photo on the About pinboard. For launch, copy it to public/ and point here, e.g. '/me.jpg'. */
+  photo: 'https://builtbyiyanu.vercel.app/assets/profile-pic-1d253970.jpg',
   contactText: "I'd love to hear about your venture and talk about working together.",
 };
 
@@ -23,7 +25,7 @@ type V3 = [number, number, number];
 export const VIEWS: Record<ViewId, { p: V3; t: V3; s: V3; label: string }> = {
   overview: { p: [0.95, 1.8, 3.9], t: [-0.55, 1.4, 0.3], s: [0, 0, 0], label: 'Studio' },
   work: { p: [-0.3, 1.17, 1.6], t: [-0.3, 1.15, 0.2], s: [-0.32, 0, 0], label: 'Work' },
-  about: { p: [0.12, 1.86, 1.4], t: [0.12, 1.86, 0], s: [-0.26, 0, 0], label: 'About' },
+  about: { p: [0.12, 1.93, 1.75], t: [0.12, 1.93, 0], s: [-0.36, 0, 0], label: 'About' },
   process: { p: [-2.6, 2.0, 2.65], t: [-2.6, 1.95, 0], s: [-0.45, 0, 0], label: 'Process' },
   contact: { p: [0.42, 1.3, 1.25], t: [1.6, 1.28, 1.25], s: [0, 0, -0.24], label: 'Contact' },
 };
@@ -38,6 +40,8 @@ export type Project = {
   url: string;
   /** Screenshot. These point at your current site; for launch, copy them into public/projects/ (see README). */
   image?: string;
+  /** Show the live site inside the monitor in the Work view. Set false for a site that blocks embedding. */
+  embed?: boolean;
 };
 
 const SHOTS = 'https://builtbyiyanu.vercel.app/assets/';
@@ -50,7 +54,7 @@ export const PROJECTS: Project[] = [
     text: 'Designed and built the LafiaMoms website, from the interface design through to a responsive React build.',
     tags: ['React', 'TypeScript', 'Tailwind', 'UI/UX'],
     color: '#c2557a',
-    url: 'https://lafiamoms.com/',
+    url: 'https://www.lafiamoms.com/',
     image: SHOTS + 'lafiamoms-74c7288c.png',
   },
   {
@@ -59,7 +63,7 @@ export const PROJECTS: Project[] = [
     text: "The live site for Green Emerald's books, with content managed in Sanity CMS so it can be updated without touching code.",
     tags: ['React', 'TypeScript', 'Tailwind CSS', 'Sanity CMS'],
     color: '#1f7a55',
-    url: 'https://emeraldbooksng.com/',
+    url: 'https://www.emeraldbooksng.com/',
     image: SHOTS + 'emeraldbooks-011d9dd9.png',
   },
   {
@@ -150,7 +154,14 @@ export const NOTES: Record<string, string[]> = {
 export const ABOUT = {
   heading: `Hi, I'm ${OWNER.firstName}`,
   text: "I'm a frontend engineer who started in graphic design and UI/UX. I build in React, TypeScript and Tailwind CSS, and I care as much about how a page feels as how it's coded: user-friendly design, responsive builds, sharp details.",
-  skills: ['React & TypeScript', 'Tailwind CSS', 'Sanity CMS', 'Figma', 'Illustrator & Photoshop', 'Git & Vercel'],
+  // Pinned as paper tags on the board, and listed in the panel.
+  skills: ['React', 'TypeScript', 'Tailwind CSS', 'Sanity CMS', 'Figma', 'Illustrator', 'Photoshop', 'Git & GitHub'],
+  // The handwritten sticky note on the board.
+  note: 'Started in graphic design. Now I build what I design.',
+  // Caption under your photo.
+  photoCaption: "that's me!",
+  // Colour chips on the board: your brand palette.
+  palette: ['#ffd84a', '#1b1a19', '#e6d2c6', '#c97a3d'],
   footnote: 'Frontend engineer, UI/UX designer and graphic designer.',
 };
 
