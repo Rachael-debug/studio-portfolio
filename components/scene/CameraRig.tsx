@@ -14,14 +14,19 @@ export function CameraRig() {
   const { camera, size, pointer } = useThree();
   const calm = useMemo(() => typeof window !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, []);
   const wide = size.width > 900;
+  const phone = size.width <= 600;
 
   const target = (id: ViewId) => {
     const v = VIEWS[id];
-    const s = wide ? v.s : [0, 0, 0];
-    return {
-      p: new THREE.Vector3(...v.p).add(new THREE.Vector3(...s)),
-      t: new THREE.Vector3(...v.t).add(new THREE.Vector3(...s)),
-    };
+    const s = new THREE.Vector3(...(wide ? v.s : [0, 0, 0]));
+    const p = new THREE.Vector3(...v.p), t = new THREE.Vector3(...v.t);
+    // On phones the glass sheet covers the lower part of the screen, so lower the camera:
+    // the object then sits in the visible gap between the header and the sheet.
+    // On tall screens, step back from close-ups so the whole object fits the narrow view.
+    const aspect = size.width / size.height;
+    if (aspect < 0.8 && id !== 'overview') p.sub(t).multiplyScalar(Math.min(1.8, 0.75 / aspect)).add(t);
+    if (phone) s.y -= p.distanceTo(t) * 0.2;
+    return { p: p.add(s), t: t.add(s) };
   };
 
   const state = useRef({ cp: target(view).p, ct: target(view).t, from: null as null | { p: THREE.Vector3; t: THREE.Vector3 }, dest: target(view), t0: 0 });
@@ -42,7 +47,7 @@ export function CameraRig() {
     if (calm) { s.cp.copy(s.dest.p); s.ct.copy(s.dest.t); s.from = null; }
     else { s.from = { p: s.cp.clone(), t: s.ct.clone() }; s.t0 = performance.now() / 1000; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, wide]);
+  }, [view, wide, phone, size.width, size.height]);
 
   useFrame(() => {
     const s = state.current;
