@@ -5,6 +5,7 @@ import { ABOUT, OWNER, PROCESS, PROJECTS, VIEWS, VIEW_ORDER, type ViewId } from 
 import { formatHour, lightingAt, localHour } from '@/lib/lighting';
 import { useProgress } from '@react-three/drei';
 import { sound, soundPref } from '@/lib/sound';
+import Phone, { PhoneCall, PhoneIcon } from 'lucide-react'
 
 // WebGL only runs in the browser, so the scene skips server rendering.
 const Studio = dynamic(() => import('./scene/Studio'), {
@@ -284,9 +285,9 @@ export default function Portfolio() {
           <section>
             <p className="mute">{p.meta}</p>
             <h2>{p.title}</h2>
-            <p>{p.text}</p>
+            {/* maadded icons to contact */}
             <ul className="tags">{p.tags.map((t) => <li key={t}>{t}</li>)}</ul>
-            <p className="mute">{p.embed === false ? 'Screenshot shown.' : "That's the live site on the screen. Scroll and click around in it."}</p>
+            {/* <p className="mute">{p.embed === false ? 'Screenshot shown.' : "That's the live site on the screen. Scroll and click around in it."}</p> */}
             <p><a className="link" href={p.url} target="_blank" rel="noreferrer">Open it full size ↗</a></p>
             <div className="row pager">
               <button className="btn" onClick={() => step(-1)} aria-label="Previous project">← Prev</button>
@@ -300,8 +301,8 @@ export default function Portfolio() {
             <h2>{ABOUT.heading}</h2>
             <p>{ABOUT.text}</p>
             <ul className="skills">{ABOUT.skills.map((s) => <li key={s}>{s}</li>)}</ul>
-            <p className="mute">Hover over the board; the pink note takes you to my contact details.</p>
-            <p className="mute">{ABOUT.footnote}</p>
+            {/* <p className="mute">Hover over the board; the pink note takes you to my contact details.</p> */}
+            {/* <p className="mute">{ABOUT.footnote}</p> */}
           </section>
         )}
         {view === 'process' && (
@@ -320,9 +321,9 @@ export default function Portfolio() {
               <button className="btn" onClick={copy}>{copied}</button>
             </div>
             <ul className="contact">
-              <li><span>Phone</span><a href={OWNER.phoneHref}>{OWNER.phone}</a></li>
-              <li><span>GitHub</span><a href={OWNER.github.href} target="_blank" rel="noreferrer">{OWNER.github.label}</a></li>
-              <li><span>LinkedIn</span><a href={OWNER.linkedin.href} target="_blank" rel="noreferrer">{OWNER.linkedin.label}</a></li>
+              <li><span><PhoneCall /></span><a href={OWNER.phoneHref}>{OWNER.phone}</a></li>
+              <li><span><img src="/icons/github.webp" width={30}/></span><a href={OWNER.github.href} target="_blank" rel="noreferrer">{OWNER.github.label}</a></li>
+              <li><span><img src="/icons/linkedin.webp" width={30} /></span><a href={OWNER.linkedin.href} target="_blank" rel="noreferrer">{OWNER.linkedin.label}</a></li>
               <li><span>CV</span><a href={OWNER.resume} target="_blank" rel="noreferrer">Download my CV</a></li>
             </ul>
           </section>
