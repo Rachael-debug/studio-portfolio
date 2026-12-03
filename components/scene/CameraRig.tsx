@@ -16,7 +16,7 @@ export const INTRO_GLIDE = 3.3; // seconds gliding out
 /* Flies the camera between the stops in VIEWS, with a small arc and a gentle mouse parallax. */
 export function CameraRig() {
   const { view, phase, introStart, resetTick, onTurn } = useStudio();
-  const { camera, size, pointer } = useThree();
+  const { camera, size, pointer, gl } = useThree();
   const calm = useMemo(() => typeof window !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, []);
   const wide = size.width > 900;
   const phone = size.width <= 600;
@@ -41,6 +41,14 @@ export function CameraRig() {
   // Studio view: once the camera has arrived, drag-to-look controls take over until another view is chosen.
   const [lookActive, setLookActive] = useState(false);
   const lookTarget = useMemo(() => new THREE.Vector3(), []);
+  const dragging = useRef(false);
+  // Cursor: open hand where you can drag to look, closed hand while dragging, pointing hand over
+  // anything clickable (hovered objects set the page cursor to 'pointer').
+  useFrame(() => {
+    const c = dragging.current ? 'grabbing' : document.body.style.cursor === 'pointer' ? 'pointer' : lookActive ? 'grab' : '';
+    if (gl.domElement.style.cursor !== c) gl.domElement.style.cursor = c;
+  });
+  useEffect(() => () => { gl.domElement.style.cursor = ''; }, [gl]);
 
   // Wider field of view on narrow screens so the room still fits.
   useEffect(() => {
@@ -111,7 +119,8 @@ export function CameraRig() {
       enablePan={false}
       rotateSpeed={-0.35} // drag the room the way you'd drag a photo
       enableDamping
-      onStart={onTurn}
+      onStart={() => { dragging.current = true; onTurn(); }}
+      onEnd={() => { dragging.current = false; }}
       dampingFactor={0.08}
       minPolarAngle={Math.PI * 0.2}
       maxPolarAngle={Math.PI * 0.8}

@@ -57,6 +57,8 @@ The **Studio** view stands the camera in the middle of the room facing the desk,
 drag-to-look controls (`CameraRig.tsx`): drag (or swipe) to turn and look anywhere, and click anything
 to visit it. Once the visitor has turned, a reset button appears in the header to glide back to the
 starting view. Choosing another section flies the camera there from wherever they were facing.
+The cursor is an open hand where you can drag, a closed hand while dragging, and a pointing hand over
+anything clickable.
 The whole room is built and baked for this: the back wall (door, bookshelf, sideboard with a record
 player, prints), the reading corner (sofa, arc floor lamp, side table, kilim rug, gallery), the ceiling
 with beams and a pendant, and a sky outside the window that follows the time of day. In Blender these
@@ -79,7 +81,8 @@ The room is baked in four lighting moods: morning, afternoon, sunset and night
 (`PRESETS` in `blender/build_studio.py`, textures in `public/models/light/`). The site cross-fades
 between the two that match the visitor's local time (`lib/lighting.ts` sets which mood holds at
 which hour), and the paper, photos, bulbs and plants follow along. The slider at the bottom right
-lets anyone scrub through the day; "Live" goes back to their own time.
+lets anyone scrub through the day; "Live" goes back to their own time. The control stays compact
+(just the time and a play button) and opens when hovered or tapped.
 
 To change a mood, edit its entry in `PRESETS`, then re-bake (all four, or one with `--preset night`).
 

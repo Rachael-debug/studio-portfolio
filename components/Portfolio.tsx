@@ -24,6 +24,20 @@ export default function Portfolio() {
   const [turned, setTurned] = useState(false);
   const [resetTick, setResetTick] = useState(0);
   const onTurn = useCallback(() => setTurned(true), []);
+  // phone header menu, and the collapsible time control
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [clockOpen, setClockOpen] = useState(false);
+  const clockRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // tap anywhere else to close the menu or the time control
+    const close = (e: PointerEvent) => {
+      const t = e.target as HTMLElement;
+      if (!t.closest('header')) setMenuOpen(false);
+      if (clockRef.current && !clockRef.current.contains(t)) setClockOpen(false);
+    };
+    addEventListener('pointerdown', close);
+    return () => removeEventListener('pointerdown', close);
+  }, []);
   const resetView = useCallback(() => { sound?.whoosh(1.2); setTurned(false); setResetTick((n) => n + 1); }, []);
   const [canEnter, setCanEnter] = useState(false);
   const [fontsReady, setFontsReady] = useState(false);
@@ -180,21 +194,24 @@ export default function Portfolio() {
 
   return (
     <>
-      <header data-show={phase === 'ready'}>
+      <header data-show={phase === 'ready'} data-menu={menuOpen}>
         <div className="who"><b>{OWNER.name}</b><span>{OWNER.role}</span></div>
-        <nav aria-label="Sections">
+        {/* sections: a row of tabs on wide screens, a dropdown from the menu button on phones */}
+        <nav aria-label="Sections" id="sections">
           {VIEW_ORDER.map((v) => (
-            <button key={v} aria-current={view === v} onClick={() => go(v)}>{VIEWS[v].label}</button>
+            <button key={v} aria-current={view === v} onClick={() => { setMenuOpen(false); go(v); }}>{VIEWS[v].label}</button>
           ))}
+        </nav>
+        <div className="tools">
           {view === 'overview' && turned && (
-            <button className="snd reset" aria-label="Reset the view" title="Back to the starting view" onClick={resetView}>
+            <button className="icon reset" aria-label="Reset the view" title="Back to the starting view" onClick={resetView}>
               <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
                 <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" />
                 <path d="M4 4v4.5h4.5" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </button>
           )}
-          <button className="snd" aria-pressed={soundOn} aria-label={soundOn ? 'Turn sound off' : 'Turn sound on'} onClick={toggleSound}>
+          <button className="icon" aria-pressed={soundOn} aria-label={soundOn ? 'Turn sound off' : 'Turn sound on'} onClick={toggleSound}>
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
               <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" />
               {soundOn
@@ -202,20 +219,34 @@ export default function Portfolio() {
                 : <path d="M16.5 9.5l5 5m0-5l-5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />}
             </svg>
           </button>
-        </nav>
+          <button className="menu" aria-expanded={menuOpen} aria-controls="sections" onClick={() => setMenuOpen((o) => !o)}>
+            {VIEWS[view].label}
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="2.2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </button>
+        </div>
       </header>
 
       <div className="stage" onPointerMove={moveTip}>
         <Studio view={view} project={project} fontsReady={fontsReady} light={light} go={go} setHover={setHover} selectProject={setProject}
           phase={phase} introStart={introStart} playDay={playDay} resetTick={resetTick} onTurn={onTurn} />
-        <div className="clock" data-show={phase === 'ready'}>
-          <label htmlFor="hour">
-            <b>{formatHour(hour)}</b> <span>{light.label}{override === null ? ' · your time' : ''}</span>
-          </label>
-          <input id="hour" type="range" min={0} max={23.75} step={0.25} value={hour} aria-label="Time of day"
-            onChange={(e) => setOverride(Number(e.target.value))} />
-          {override !== null ? <button onClick={() => { if (lapse.current) cancelAnimationFrame(lapse.current); lapse.current = null; setOverride(null); }}>Live</button>
-            : <button onClick={playDay} title="Play the whole day in a few seconds">Play the day</button>}
+        {/* time of day: just the time and a play button; hover or tap the time to open the slider */}
+        <div className="clock" data-show={phase === 'ready'} data-open={clockOpen} ref={clockRef}
+          onMouseEnter={() => setClockOpen(true)} onMouseLeave={() => setClockOpen(false)}>
+          <button className="time" aria-expanded={clockOpen} aria-controls="clock-more" onClick={() => setClockOpen((o) => !o)}
+            title="Change the time of day">
+            <b>{formatHour(hour)}</b>
+            <span className="mood">{light.label}{override === null ? ' · your time' : ''}</span>
+          </button>
+          <div className="more" id="clock-more">
+            <input id="hour" type="range" min={0} max={23.75} step={0.25} value={hour} aria-label="Time of day"
+              onChange={(e) => setOverride(Number(e.target.value))} />
+            {override !== null && (
+              <button className="live" onClick={() => { if (lapse.current) cancelAnimationFrame(lapse.current); lapse.current = null; setOverride(null); }}>Live</button>
+            )}
+          </div>
+          <button className="play" onClick={playDay} aria-label="Play the whole day" title="Play the whole day in a few seconds">
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M7 5v14l12-7z" fill="currentColor" /></svg>
+          </button>
         </div>
         {/* lights coming on, and the loading screen */}
         <div className={`blackout ${phase}`} aria-hidden="true" />

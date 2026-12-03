@@ -48,17 +48,19 @@ body {
 /* floating header */
 header {
   position: absolute; z-index: 30; top: 14px; left: max(14px, 2vw); right: max(14px, 2vw);
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px;
+  display: flex; align-items: center; gap: 10px 16px;
   padding: 10px 10px 10px 22px; border-radius: 22px;
 }
+header .who { margin-right: auto; }
 .who b { font: 700 19px/1.1 Tektur, "Inter Tight", sans-serif; display: block; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.3); }
 .who span { color: var(--mute); font-size: 14px; }
-nav { display: flex; flex-wrap: wrap; gap: 6px; }
-nav button {
+nav { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.tools { display: flex; gap: 6px; align-items: center; }
+nav button, .tools button {
   font: 500 15px Inter, sans-serif; color: var(--ink); background: var(--chip); border: 1px solid var(--chip-edge);
   border-radius: 999px; padding: 0 16px; min-height: 40px; cursor: pointer; transition: background 0.2s, border-color 0.2s;
 }
-nav button:hover { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.3); }
+nav button:hover, .tools button:hover { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.3); }
 nav button[aria-current="true"] { background: var(--accent); border-color: var(--accent); color: #1b1a19; box-shadow: 0 4px 18px rgba(255, 216, 74, 0.35); }
 button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -102,28 +104,55 @@ ol.steps span { color: var(--mute); font-size: 15px; }
 .contact a { color: var(--ink); overflow-wrap: anywhere; }
 .mail { font: 600 18px Inter, sans-serif; overflow-wrap: anywhere; }
 
-/* time-of-day control */
+/* time-of-day control: collapsed to the time and a play button; hover, focus or tap the time to open */
 .clock {
   position: absolute; z-index: 20; right: max(16px, 2vw); bottom: max(16px, 3vh);
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border-radius: 999px; padding: 6px 8px 6px 16px; font-size: 14px;
+  display: flex; align-items: center; gap: 4px; border-radius: 999px; padding: 4px; font-size: 14px;
 }
-.clock label { white-space: nowrap; }
-.clock label span { color: var(--mute); }
+.clock .time {
+  display: flex; align-items: center; gap: 8px; background: none; border: 0; color: var(--ink); cursor: pointer;
+  font: 600 14px Inter, sans-serif; padding: 0 6px 0 12px; min-height: 34px; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.clock .mood, .clock .more {
+  max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap;
+  transition: max-width 0.35s cubic-bezier(.2,.8,.2,1), opacity 0.25s ease;
+}
+.clock .mood { color: var(--mute); font-weight: 500; }
+.clock .more { display: flex; align-items: center; gap: 8px; }
+.clock[data-open="true"] .mood, .clock:focus-within .mood { max-width: 180px; opacity: 1; }
+.clock[data-open="true"] .more, .clock:focus-within .more { max-width: 240px; opacity: 1; padding-right: 4px; }
 .clock input { width: 140px; accent-color: var(--accent); min-height: 32px; }
-.clock button { font: 600 13px Inter, sans-serif; background: var(--accent); color: #1b1a19; border: 0; border-radius: 999px; min-height: 32px; padding: 0 12px; cursor: pointer; }
+.clock .live, .clock .play { font: 600 13px Inter, sans-serif; background: var(--accent); color: #1b1a19; border: 0; border-radius: 999px; min-height: 32px; cursor: pointer; }
+.clock .live { padding: 0 12px; }
+.clock .play { width: 32px; display: grid; place-items: center; padding: 0 0 0 2px; flex: none; }
 
-/* phones: header on top, panel as a glass sheet at the bottom, clock under the header */
+/* phones: one compact header row with a sections menu; panel as a glass sheet at the bottom */
+.menu { display: none; }
 @media (max-width: 600px) {
-  header { top: 8px; left: 8px; right: 8px; padding: 10px 10px 8px 14px; border-radius: 18px; gap: 6px; }
-  nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; width: 100%; }
-  nav::-webkit-scrollbar { display: none; }
-  nav button { flex: none; padding: 0 9px; font-size: 13.5px; min-height: 36px; }
+  header { top: 8px; left: 8px; right: 8px; padding: 6px 6px 6px 14px; border-radius: 18px; gap: 6px; }
+  .who b { font-size: 16px; white-space: nowrap; }
   .who span { display: none; }
+  .tools button { min-height: 36px; }
+  .tools .icon { width: 36px; }
+  .menu { display: inline-flex; align-items: center; gap: 4px; padding: 0 10px 0 14px !important; font-weight: 600 !important; }
+  .menu[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .menu svg { transition: transform 0.2s; }
+  /* the sections drop down from the menu button */
+  nav {
+    position: absolute; top: calc(100% + 8px); right: 0; width: min(220px, calc(100vw - 16px));
+    flex-direction: column; flex-wrap: nowrap; gap: 4px; padding: 8px; border-radius: 18px;
+    background: var(--glass-sheen), rgba(24, 21, 19, 0.6); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow);
+    opacity: 0; transform: translateY(-6px) scale(0.98); transform-origin: top right; pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+  }
+  header[data-menu="true"] nav { opacity: 1; transform: none; pointer-events: auto; }
+  nav button { width: 100%; text-align: left; padding: 0 14px; font-size: 15px; min-height: 42px; border-radius: 12px; }
   .panel { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 44%; border-radius: 22px; padding: 18px 18px; }
   h1, h2 { font-size: 26px; }
-  .clock { top: 104px; bottom: auto; right: 8px; padding: 4px 6px 4px 12px; font-size: 13px; }
-  .clock input { width: 90px; }
-  .clock label span { display: none; }
+  .clock { top: 64px; bottom: auto; right: 8px; font-size: 13px; }
+  .clock input { width: 110px; }
+  .clock .mood { display: none; }
 }
 
 /* ---- opening sequence ---- */
@@ -167,10 +196,9 @@ header[data-show="false"] { opacity: 0; transform: translateY(-18px); pointer-ev
 .loader .enter { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 22px; animation: fade-in 0.5s both; }
 .loader .enter .btn { min-height: 48px; padding: 0 22px; }
 
-/* sound toggle in the nav */
-nav .snd { display: inline-grid; place-items: center; width: 40px; padding: 0; }
-nav .snd[aria-pressed="true"] { color: var(--accent); border-color: rgba(255, 216, 74, 0.5); }
-@media (max-width: 600px) { nav .snd { width: 36px; } }
+/* round icon buttons in the header (sound, reset) */
+.tools .icon { display: inline-grid; place-items: center; width: 40px; padding: 0; }
+.tools .icon[aria-pressed="true"] { color: var(--accent); border-color: rgba(255, 216, 74, 0.5); }
 
-/* reset-view button: appears in the nav once the visitor has turned in the Studio view */
-nav .reset { animation: fade-in 0.3s both; }
+/* reset-view button: appears once the visitor has turned in the Studio view */
+.tools .reset { animation: fade-in 0.3s both; }
