@@ -6,7 +6,8 @@ Run headless (needs Blender 4.2+; or `pip install bpy`):
     python blender/build_studio.py --bake               # with the bpy module
 
 Options (after `--` when using the blender binary):
-    --preview          render a quick camera preview to blender/out/preview.png
+    --preview          render a quick camera preview to blender/out/preview_<preset>_<view>.png
+    --view NAME        preview camera: main, back or corner
     --bake             bake lighting and export the .glb
     --preset NAME      only this lighting preset (morning, afternoon, evening, night)
     --samples N        Cycles samples for the bake (default 96)
@@ -21,7 +22,8 @@ Groups decide what happens to each object:
     room   walls, floor, window, rug          -> joined, light baked, exported as baked_room
     desk   furniture and everything on it     -> joined, light baked, exported as baked_desk
     live   plants                             -> exported with vertex colours, lit live in the browser
-    fx     ceiling, light emitters, back wall -> only used while baking, never exported
+    back   back wall, end wall, ceiling, door, bookshelf, reading corner -> baked_back
+    fx     light emitters                     -> only used while baking, never exported
 Screens, poster print, calendar sheet, sticky notes and photos are NOT built here: the website
 draws those from lib/content.ts so you can edit them without opening Blender.
 """
@@ -121,6 +123,43 @@ def make_textures():
         px[x, y] = tuple(max(0, min(255, c + k)) for c in p)
     im.save(os.path.join(TEX, 'rug.png'))
 
+    # second rug (striped kilim) for the reading corner
+    W, H = 640, 896
+    im = Image.new('RGB', (W, H), (233, 222, 204)); d = ImageDraw.Draw(im)
+    bands = [(47, 58, 74), (224, 166, 74), (180, 85, 58), (233, 222, 204), (47, 143, 154)]
+    y = 40
+    while y < H - 40:
+        h = int(14 + r.random() * 46)
+        c = bands[int(r.random() * len(bands))]
+        d.rectangle([30, y, W - 30, y + h], fill=c)
+        if r.random() > 0.55:  # zigzag band
+            for x in range(30, W - 30, 28):
+                d.polygon([(x, y + h), (x + 14, y + 4), (x + 28, y + h)], fill=bands[(bands.index(c) + 2) % len(bands)])
+        y += h + int(r.random() * 10)
+    px = im.load()
+    for _ in range(26000):
+        x, yy = int(r.random() * W), int(r.random() * H)
+        p_ = px[x, yy]; k = int((r.random() - 0.5) * 24)
+        px[x, yy] = tuple(max(0, min(255, c + k)) for c in p_)
+    im.save(os.path.join(TEX, 'rug2.png'))
+
+    # gallery prints: simple abstract compositions in the brand palette
+    pal = [(255, 216, 74), (27, 26, 25), (230, 210, 198), (201, 122, 61), (47, 143, 154), (180, 85, 58)]
+    for i in range(4):
+        W, H = 480, 620 if i < 3 else 480
+        im = Image.new('RGB', (W, H), (244, 239, 230)); d = ImageDraw.Draw(im)
+        for k in range(5 + i):
+            c = pal[int(r.random() * len(pal))]
+            x, yy, s_ = r.random() * W, r.random() * H, 60 + r.random() * 200
+            shape = int(r.random() * 3)
+            if shape == 0:
+                d.ellipse([x - s_ / 2, yy - s_ / 2, x + s_ / 2, yy + s_ / 2], fill=c)
+            elif shape == 1:
+                d.rectangle([x - s_ / 2, yy - s_ / 3, x + s_ / 2, yy + s_ / 3], fill=c)
+            else:
+                d.polygon([(x, yy - s_ / 2), (x + s_ / 2, yy + s_ / 2), (x - s_ / 2, yy + s_ / 2)], fill=c)
+        im.save(os.path.join(TEX, f'print{i}.png'))
+
     # cork pinboard
     W = 1024
     im = Image.new('RGB', (W, W), (184, 138, 90)); px = im.load()
@@ -198,7 +237,15 @@ M = dict(
     glow_lamp=mat('fx_lamp_bulb', '#000000', 1, emit='#ffc27a', strength=25),
     glow_string=mat('fx_string_bulb', '#000000', 1, emit='#ffc27a', strength=25),
     glow_bar=mat('fx_bar', '#000000', 1, emit='#ffe2b8', strength=12),
-    ceiling=mat('fx_ceiling', '#d9d0c8', 0.9),
+    ceiling=mat('ceiling', '#efe9e2', 0.9),
+    door=mat('door_white', '#f4f0ea', 0.45),
+    sofa=mat('sofa_sage', '#5f6f60', 0.95),
+    cushion_y=mat('cushion_yellow', '#e8b83a', 0.95),
+    cushion_t=mat('cushion_teal', '#2f8f9a', 0.95),
+    rug2=mat('rug_kilim', '#ffffff', 1.0, tex='rug2.png'),
+    prints=[mat(f'print_{i}', '#ffffff', 0.8, tex=f'print{i}.png') for i in range(4)],
+    glow_pendant=mat('fx_pendant_bulb', '#000000', 1, emit='#ffc98a', strength=0),
+    glow_floor=mat('fx_floor_bulb', '#000000', 1, emit='#ffc98a', strength=0),
 )
 CAPS = [mat('cap_%d' % i, c, 0.6) for i, c in enumerate(['#d8d4cc', '#9c9a96', '#c9473a', '#2f8f9a', '#2f5d8a', '#e6b33c'])]
 
@@ -229,7 +276,7 @@ def new_bm(uv=True):
         bm.loops.layers.uv.new('UVMap')
     return bm
 
-def box(name, size, pos, material, group='desk', rot=(0, 0, 0), bevel=0.006, uv_scale=None, uv_front=False):
+def box(name, size, pos, material, group='desk', rot=(0, 0, 0), bevel=0.006, uv_scale=None, uv_front=False, uv_side=False):
     bm = new_bm()
     bmesh.ops.create_cube(bm, size=1.0, calc_uvs=True)
     bmesh.ops.scale(bm, vec=Vector(size), verts=bm.verts)
@@ -241,6 +288,9 @@ def box(name, size, pos, material, group='desk', rot=(0, 0, 0), bevel=0.006, uv_
         for f in bm.faces:
             for l in f.loops:
                 co = l.vert.co
+                if uv_side:  # seen from +x: u runs along -z, v along y
+                    l[uvl].uv = ((size[2] / 2 - co.z) / uv_scale[0], (co.y + size[1] / 2) / uv_scale[1])
+                    continue
                 v = co.y + size[1] / 2 if uv_front else co.z + size[2] / 2
                 l[uvl].uv = ((co.x + size[0] / 2) / uv_scale[0], v / uv_scale[1])
     bmesh.ops.transform(bm, matrix=tmat(pos, rot), verts=bm.verts)
@@ -274,7 +324,7 @@ def rod(name, a, b, r, material, group='desk'):
 def build_room():
     # floor with plank UVs (one texture tile = 1.6 m)
     bm = new_bm()
-    x0, x1, z0, z1 = -5.0, 1.7, -0.1, 4.6
+    x0, x1, z0, z1 = -5.12, 1.7, -0.1, 4.76
     vs = [bm.verts.new(v) for v in [(x0, 0, z0), (x1, 0, z0), (x1, 0, z1), (x0, 0, z1)]]
     f = bm.faces.new(vs[::-1])
     uvl = bm.loops.layers.uv.active
@@ -282,11 +332,11 @@ def build_room():
         l[uvl].uv = (l.vert.co.x / 1.6, l.vert.co.z / 1.6)
     finish('floor', bm, M['floor'], 'room')
 
-    box('wall_left', (6.8, 3.2, 0.1), (-1.7, 1.6, -0.05), M['wallL'], 'room', bevel=0)
+    box('wall_left', (6.9, 3.2, 0.1), (-1.75, 1.6, -0.05), M['wallL'], 'room', bevel=0)
     # right wall (x = 1.6) with a window opening: z 2.0..3.5, y 0.95..2.85
     t, cx = 0.12, 1.66
     box('wall_right_a', (t, 3.2, 2.0), (cx, 1.6, 1.0), M['wallR'], 'room', bevel=0)
-    box('wall_right_b', (t, 3.2, 1.1), (cx, 1.6, 4.05), M['wallR'], 'room', bevel=0)
+    box('wall_right_b', (t, 3.2, 1.3), (cx, 1.6, 4.15), M['wallR'], 'room', bevel=0)
     box('wall_right_low', (t, 0.95, 1.5), (cx, 0.475, 2.75), M['wallR'], 'room', bevel=0)
     box('wall_right_high', (t, 0.35, 1.5), (cx, 3.025, 2.75), M['wallR'], 'room', bevel=0)
     # window frame, sill, panes and blinds
@@ -309,10 +359,6 @@ def build_room():
     box('crown_l', (6.6, 0.08, 0.08), (-1.7, 3.04, 0.04), M['trim'], 'room', bevel=0.01)
     # rug (textured top)
     box('rug', (2.6, 0.012, 1.7), (-0.35, 0.006, 1.35), M['rug'], 'room', bevel=0.004, uv_scale=(2.6, 1.7))
-    # bake-only: ceiling and the walls behind the camera, so light bounces like a real room
-    box('ceiling', (7.0, 0.05, 5.0), (-1.7, 3.22, 2.2), M['ceiling'], 'fx', bevel=0)
-    box('wall_back', (7.0, 3.2, 0.05), (-1.7, 1.6, 4.65), M['wallR'], 'fx', bevel=0)
-    box('wall_end', (0.05, 3.2, 5.0), (-5.05, 1.6, 2.2), M['wallL'], 'fx', bevel=0)
 
 # ---------------------------------------------------------------- furniture and objects
 def build_desk():
@@ -472,6 +518,137 @@ def build_desk():
         cbox('arm_post', (0.025, 0.2, 0.025), (x, 0.58, 0.02), M['frame'], bevel=0.005)
         cbox('arm_pad', (0.06, 0.025, 0.24), (x, 0.69, 0.0), M['black'], bevel=0.01)
 
+# ---------------------------------------------------------------- the rest of the room (for the 360 view)
+def build_back():
+    G = 'back'
+    # back wall (z = 4.7), end wall (x = -5.05), ceiling with beams
+    box('wall_back', (6.9, 3.2, 0.1), (-1.75, 1.6, 4.75), M['wallR'], G, bevel=0)
+    box('wall_end', (0.1, 3.2, 4.9), (-5.1, 1.6, 2.35), M['wallR'], G, bevel=0)
+    box('ceiling', (6.9, 0.06, 4.95), (-1.75, 3.23, 2.35), M['ceiling'], G, bevel=0)
+    for x in (-3.7, -0.5):
+        box('beam', (0.14, 0.16, 4.8), (x, 3.12, 2.35), M['walnut'], G, bevel=0.01)
+    box('skirt_b', (6.7, 0.1, 0.02), (-1.75, 0.05, 4.69), M['trim'], G, bevel=0.003)
+    box('skirt_e', (0.02, 0.1, 4.6), (-5.04, 0.05, 2.35), M['trim'], G, bevel=0.003)
+    box('crown_b', (6.7, 0.08, 0.08), (-1.75, 3.16, 4.66), M['trim'], G, bevel=0.01)
+    box('crown_e', (0.08, 0.08, 4.6), (-5.01, 3.16, 2.35), M['trim'], G, bevel=0.01)
+
+    # door on the back wall, near the window corner
+    dx = 0.75
+    for x in (dx - 0.48, dx + 0.48):
+        box('door_frame', (0.06, 2.1, 0.05), (x, 1.05, 4.675), M['trim'], G, bevel=0.006)
+    box('door_frame', (1.02, 0.06, 0.05), (dx, 2.11, 4.675), M['trim'], G, bevel=0.006)
+    box('door', (0.88, 2.04, 0.04), (dx, 1.03, 4.68), M['door'], G, bevel=0.006)
+    for y in (1.55, 0.55):
+        box('door_panel', (0.62, 0.8, 0.012), (dx, y, 4.656), M['door'], G, bevel=0.008)
+    cyl('door_rose', 0.03, 0.03, 0.01, (dx - 0.34, 1.0, 4.655), M['brass'], G, rot=(math.pi / 2, 0, 0))
+    rod('door_lever', (dx - 0.34, 1.0, 4.645), (dx - 0.22, 1.0, 4.64), 0.009, M['brass'], G)
+
+    # walnut bookshelf on the back wall
+    bx, bw, bh, bd, bz = -1.5, 1.3, 2.1, 0.32, 4.53
+    for x in (bx - bw / 2 + 0.015, bx + bw / 2 - 0.015):
+        box('shelf_side', (0.03, bh, bd), (x, bh / 2, bz), M['walnut'], G, bevel=0.004)
+    levels = [0.04, 0.5, 0.95, 1.4, 1.85, bh - 0.015]
+    for y in levels:
+        box('shelf_board', (bw, 0.03, bd), (bx, y, bz), M['walnut'], G, bevel=0.004)
+    box('shelf_back', (bw, bh, 0.01), (bx, bh / 2, bz + bd / 2 - 0.005), mat('walnut_dark', '#3a2416', 0.6), G, bevel=0)
+    import random
+    rr = random.Random(5)
+    book_cols = ['#c94f3a', '#e6dccf', '#2f5d8a', '#d9a23a', '#2f8f9a', '#1b1a19', '#7a8f6a', '#b4553a', '#efe6d8']
+    for li, y in enumerate(levels[:-1]):
+        x = bx - bw / 2 + 0.05
+        end = bx + bw / 2 - 0.05
+        gap_at = rr.uniform(x + 0.3, end - 0.3)
+        while x < end - 0.03:
+            if abs(x - gap_at) < 0.12:  # an object instead of books
+                if li % 2 == 0:
+                    sphere('shelf_vase', 0.06, (x + 0.06, y + 0.075, bz - 0.02), M['white'], G, scale=(1, 1.25, 1))
+                else:
+                    for k in range(3):  # a small stack lying flat
+                        box('book_flat', (0.2, 0.035, 0.15), (x + 0.1, y + 0.033 + k * 0.036, bz - 0.03), mat(f'book_{book_cols[(li + k) % 9]}', book_cols[(li + k) % 9], 0.7), G, rot=(0, rr.uniform(-0.2, 0.2), 0), bevel=0.003)
+                x += 0.26
+                gap_at = -99
+                continue
+            w = rr.uniform(0.022, 0.045); h = rr.uniform(0.2, 0.36); dd = rr.uniform(0.17, 0.24)
+            c = book_cols[int(rr.random() * len(book_cols))]
+            lean = rr.uniform(-0.12, 0.0) if rr.random() < 0.12 else 0
+            box('book', (w, h, dd), (x + w / 2, y + 0.015 + h / 2, bz - 0.02), mat(f'book_{c}', c, 0.7), G, rot=(0, 0, lean), bevel=0.003)
+            x += w + 0.002
+    cyl('shelf_pot', 0.06, 0.05, 0.1, (bx + 0.45, 1.915 + 0.05, bz - 0.03), M['white'], G)
+
+    # sideboard with a record player and a print above, between the bookshelf and the reading corner
+    cx_, cz_ = -3.35, 4.46
+    box('sideboard', (1.5, 0.62, 0.42), (cx_, 0.39, cz_), M['walnut'], G, bevel=0.01)
+    for x in (cx_ - 0.37, cx_ + 0.37):
+        box('sideboard_door', (0.72, 0.5, 0.01), (x, 0.4, cz_ - 0.212), mat('walnut_light', '#6b4428', 0.5), G, bevel=0.004)
+    for x in (cx_ - 0.65, cx_ + 0.65):
+        for z in (cz_ - 0.16, cz_ + 0.16):
+            cyl('sideboard_leg', 0.02, 0.014, 0.08, (x, 0.04, z), M['frame'], G, seg=10)
+    box('turntable', (0.44, 0.08, 0.34), (cx_ - 0.3, 0.74, cz_ - 0.02), mat('turntable', '#e9e4dc', 0.5), G, bevel=0.012)
+    cyl('platter', 0.14, 0.14, 0.01, (cx_ - 0.34, 0.785, cz_ - 0.02), M['black'], G, seg=40)
+    cyl('record_label', 0.04, 0.04, 0.002, (cx_ - 0.34, 0.791, cz_ - 0.02), M['cushion_y'], G, seg=24)
+    rod('tonearm', (cx_ - 0.13, 0.8, cz_ + 0.09), (cx_ - 0.24, 0.8, cz_ - 0.06), 0.004, M['silver'], G)
+    for k, c in enumerate(['#2f5d8a', '#e8b83a', '#c94f3a', '#1b1a19']):
+        box('record_sleeve', (0.012, 0.31, 0.31), (cx_ + 0.2 + k * 0.016, 0.86, cz_ - 0.02), mat(f'sleeve_{k}', c, 0.6), G, rot=(0, 0, -0.08), bevel=0.002)
+    cyl('sideboard_pot', 0.09, 0.07, 0.16, (cx_ + 0.55, 0.78, cz_ - 0.03), M['terracotta'], G)
+    box('wide_frame', (1.1, 0.72, 0.03), (cx_, 1.7, 4.685), mat('frame_black', '#151515', 0.5), G, bevel=0.004)
+    box('wide_print', (1.02, 0.64, 0.004), (cx_, 1.7, 4.668), M['prints'][3], G, bevel=0, uv_scale=(1.02, 0.64), uv_front=True)
+    # tall print between the bookshelf and the door
+    box('tall_frame', (0.5, 0.86, 0.03), (-0.2, 1.62, 4.685), mat('frame_black', '#151515', 0.5), G, bevel=0.004)
+    box('tall_print', (0.42, 0.78, 0.004), (-0.2, 1.62, 4.668), M['prints'][1], G, bevel=0, uv_scale=(0.42, 0.78), uv_front=True)
+
+    # reading corner on the end wall: sofa, cushions, side table, arc lamp, rug, gallery
+    box('rug_kilim', (2.0, 0.012, 2.8), (-4.0, 0.007, 2.35), M['rug2'], G, bevel=0.004, uv_scale=(2.0, 2.8))
+    sx, sz = -4.57, 2.35
+    box('sofa_base', (0.86, 0.3, 2.1), (sx, 0.26, sz), M['sofa'], G, bevel=0.04)
+    for z in (sz - 0.98, sz + 0.98):
+        for x in (sx - 0.36, sx + 0.36):
+            cyl('sofa_leg', 0.022, 0.016, 0.1, (x, 0.05, z), M['walnut'], G, seg=12)
+    box('sofa_back', (0.2, 0.52, 2.1), (sx - 0.34, 0.63, sz), M['sofa'], G, bevel=0.07)
+    for z in (sz - 0.96, sz + 0.96):
+        box('sofa_arm', (0.86, 0.24, 0.18), (sx, 0.52, z), M['sofa'], G, bevel=0.07)
+    for z in (sz - 0.43, sz + 0.43):
+        box('seat_cushion', (0.62, 0.13, 0.84), (sx + 0.09, 0.47, z), M['sofa'], G, bevel=0.05)
+        box('back_cushion', (0.17, 0.44, 0.84), (sx - 0.17, 0.75, z), M['sofa'], G, rot=(0, 0, -0.12), bevel=0.07)
+    box('pillow', (0.12, 0.34, 0.34), (sx - 0.04, 0.7, sz - 0.78), M['cushion_y'], G, rot=(0, 0.3, -0.18), bevel=0.05)
+    box('pillow', (0.12, 0.32, 0.32), (sx - 0.04, 0.69, sz + 0.8), M['cushion_t'], G, rot=(0, -0.3, -0.16), bevel=0.05)
+    # side table with a mug and books
+    tx, tz = -4.45, 3.78
+    cyl('table_top', 0.24, 0.24, 0.03, (tx, 0.55, tz), M['walnut'], G, seg=40)
+    cyl('table_leg', 0.025, 0.025, 0.53, (tx, 0.27, tz), M['frame'], G, seg=12)
+    cyl('table_foot', 0.16, 0.16, 0.02, (tx, 0.01, tz), M['frame'], G, seg=32)
+    box('table_book', (0.22, 0.03, 0.16), (tx + 0.04, 0.58, tz - 0.04), M['book_c'], G, rot=(0, 0.4, 0), bevel=0.003)
+    box('table_book', (0.2, 0.025, 0.14), (tx + 0.04, 0.607, tz - 0.04), M['book_b'], G, rot=(0, 0.1, 0), bevel=0.003)
+    cyl('table_mug', 0.035, 0.032, 0.085, (tx - 0.1, 0.608, tz + 0.08), M['white'], G)
+    # arc floor lamp reaching over the sofa
+    lx, lz = -4.75, 0.95
+    cyl('lamp_base', 0.16, 0.17, 0.03, (lx, 0.015, lz), M['black'], G, seg=40)
+    pts = [(lx, 0.03, lz), (lx, 1.75, lz), (-4.55, 2.03, 1.18), (-4.22, 2.08, 1.52), (-3.98, 1.98, 1.76)]
+    for a, b in zip(pts, pts[1:]):
+        rod('lamp_arc', a, b, 0.012, M['frame'], G)
+    bm = new_bm()
+    bmesh.ops.create_cone(bm, cap_ends=False, segments=32, radius1=0.2, radius2=0.05, depth=0.2,
+                          matrix=Matrix.Rotation(math.radians(-90), 4, 'X'), calc_uvs=True)
+    bmesh.ops.transform(bm, matrix=tmat((-3.98, 1.86, 1.76)), verts=bm.verts)
+    finish('lamp_dome', bm, M['black'], G, flat=False)
+    sphere('floor_bulb_fx', 0.04, (-3.98, 1.82, 1.76), M['glow_floor'], 'fx')
+    # three prints above the sofa, one big canvas on the charcoal wall
+    for i, z in enumerate((sz - 0.75, sz, sz + 0.75)):
+        box('gallery_frame', (0.03, 0.62, 0.48), (-5.035, 1.72, z), mat('frame_black', '#151515', 0.5), G, bevel=0.004)
+        box('gallery_print', (0.004, 0.54, 0.4), (-5.018, 1.72, z), M['prints'][i], G, bevel=0, uv_scale=(0.4, 0.54), uv_side=True)
+    box('canvas_frame', (0.9, 0.7, 0.03), (-4.3, 1.65, 0.015), mat('frame_black', '#151515', 0.5), G, bevel=0.004)
+    box('canvas_print', (0.84, 0.64, 0.004), (-4.3, 1.65, 0.032), M['prints'][3], G, bevel=0, uv_scale=(0.84, 0.64), uv_front=True)
+    # tall plant in the far corner
+    cyl('corner_pot', 0.2, 0.15, 0.42, (-4.68, 0.21, 0.42), M['terracotta'], G, seg=40)
+    cyl('corner_soil', 0.19, 0.19, 0.01, (-4.68, 0.415, 0.42), mat('soil', '#2a1d14', 0.95), G, seg=40)
+    # pendant light over the middle of the room
+    rod('pendant_cord', (-2.2, 3.2, 3.0), (-2.2, 2.6, 3.0), 0.004, M['black'], G)
+    bm = new_bm()
+    bmesh.ops.create_cone(bm, cap_ends=False, segments=40, radius1=0.24, radius2=0.04, depth=0.22,
+                          matrix=Matrix.Rotation(math.radians(-90), 4, 'X'), calc_uvs=True)
+    bmesh.ops.transform(bm, matrix=tmat((-2.2, 2.5, 3.0)), verts=bm.verts)
+    finish('pendant_shade', bm, mat('pendant_brass', '#b8945a', 0.35, 0.7), G, flat=False)
+    sphere('pendant_bulb_fx', 0.05, (-2.2, 2.44, 3.0), M['glow_pendant'], 'fx')
+
 # ---------------------------------------------------------------- plants (vertex coloured, lit live in the browser)
 def build_plants():
     import colorsys
@@ -534,6 +711,9 @@ def build_plants():
         vine(1.52, 2.15, 0.62 + (rnd() - 0.5) * 0.22, 6 + int(rnd() * 7), (rnd() - 0.5) * 0.01, True)
     tuft(1.52, 1.94, 1.33, 30, 0.09, 0.05, 0.05)
     tuft(1.18, 0.37, 2.1, 26, 0.8, 0.18, 0.18, w=0.05, hue=0.3, light=0.17)  # snake plant
+    tuft(-4.68, 0.42, 0.42, 34, 1.1, 0.22, 0.22, w=0.055, hue=0.29, light=0.18)  # corner plant
+    tuft(-1.05, 2.01, 4.5, 40, 0.16, 0.08, 0.08)  # little one on the bookshelf
+    tuft(-2.8, 0.86, 4.43, 50, 0.22, 0.12, 0.12)  # on the sideboard
     me = bpy.data.meshes.new('live_plants')
     bmesh.ops.transform(bm, matrix=CONV, verts=bm.verts)
     bm.normal_update()
@@ -552,13 +732,13 @@ L = {}
 #   sun_dir: direction the sunlight travels FROM (web coordinates); it has to pass through the window
 #   (right wall x = 1.6, window z 2.0..3.5, y 0.95..2.85) to reach the room.
 PRESETS = {
-    'morning': dict(sun=(10.0, '#fff2e0'), sun_dir=(3.0, 1.7, 3.0), sky=(130, '#cfe0ff'), world=(0.35, '#dfe8ff'),
+    'morning': dict(pendant=(0, '#ffc98a'), floorlamp=(0, '#ffc27a'), sun=(10.0, '#fff2e0'), sun_dir=(3.0, 1.7, 3.0), sky=(130, '#cfe0ff'), world=(0.35, '#dfe8ff'),
                     fill=(70, '#f4f6ff'), lamp=(0, '#ffc47a'), string=(0, '#ffb35c'), bulbs=0, bar=(4, '#ffe2b8'), screen=1.5),
-    'afternoon': dict(sun=(12.0, '#ffc98f'), sun_dir=(3.0, 1.2, 3.9), sky=(60, '#bcd0ff'), world=(0.25, '#ffd9b0'),
+    'afternoon': dict(pendant=(0, '#ffc98a'), floorlamp=(10, '#ffc27a'), sun=(12.0, '#ffc98f'), sun_dir=(3.0, 1.2, 3.9), sky=(60, '#bcd0ff'), world=(0.25, '#ffd9b0'),
                       fill=(50, '#ffe6cc'), lamp=(18, '#ffc47a'), string=(14, '#ffb35c'), bulbs=25, bar=(8, '#ffe2b8'), screen=2.5),
-    'evening': dict(sun=(9.0, '#ff8a45'), sun_dir=(3.0, 0.55, 3.6), sky=(35, '#d9a0c8'), world=(0.12, '#ffb38a'),
+    'evening': dict(pendant=(35, '#ffc98a'), floorlamp=(28, '#ffc27a'), sun=(9.0, '#ff8a45'), sun_dir=(3.0, 0.55, 3.6), sky=(35, '#d9a0c8'), world=(0.12, '#ffb38a'),
                     fill=(18, '#ffd0a8'), lamp=(24, '#ffbf70'), string=(22, '#ffa94d'), bulbs=40, bar=(10, '#ffe2b8'), screen=3.0),
-    'night': dict(sun=(1.4, '#9fb6ff'), sun_dir=(3.0, 1.6, 3.4), sky=(8, '#3a4a7a'), world=(0.03, '#2a3350'),
+    'night': dict(pendant=(50, '#ffc98a'), floorlamp=(36, '#ffc27a'), sun=(1.4, '#9fb6ff'), sun_dir=(3.0, 1.6, 3.4), sky=(8, '#3a4a7a'), world=(0.03, '#2a3350'),
                   fill=(2, '#ffd6a8'), lamp=(30, '#ffbf70'), string=(26, '#ffa94d'), bulbs=45, bar=(12, '#ffe2b8'), screen=4.0),
 }
 
@@ -586,6 +766,8 @@ def build_lights():
     bar = light('lightbar', 'AREA', (-0.25, 1.41, 0.24), size=0.45, size_y=0.04, shape='RECTANGLE')
     bar.rotation_euler = (CONV.to_3x3() @ Vector((0, -1, 0.15))).to_track_quat('-Z', 'Y').to_euler()
     fill = light('ceiling_fill', 'AREA', (-0.8, 3.1, 2.0), size=3.0)
+    light('pendant', 'POINT', (-2.2, 2.4, 3.0), shadow_soft_size=0.12)
+    light('floorlamp', 'POINT', (-3.98, 1.78, 1.76), shadow_soft_size=0.08)
     fill.rotation_euler = (CONV.to_3x3() @ Vector((0, -1, 0))).to_track_quat('-Z', 'Y').to_euler()
 
 def set_light(name, energy, color):
@@ -606,6 +788,10 @@ def apply_preset(name):
     set_light('string_glow', *P['string'])
     set_light('lightbar', *P['bar'])
     set_light('ceiling_fill', *P['fill'])
+    set_light('pendant', *P['pendant'])
+    set_light('floorlamp', *P['floorlamp'])
+    emit(M['glow_pendant'], 30 if P['pendant'][0] > 0 else 0)
+    emit(M['glow_floor'], 30 if P['floorlamp'][0] > 0 else 0)
     L['bg'].inputs['Strength'].default_value = P['world'][0]
     L['bg'].inputs['Color'].default_value = srgb(P['world'][1])
     emit(M['glow_lamp'], 25 if P['lamp'][0] > 0 else 0)
@@ -625,16 +811,22 @@ def setup_cycles(samples):
     scene.view_settings.look = 'None'
     scene.view_settings.exposure = 0.35
 
-def add_camera():
-    cd = bpy.data.cameras.new('cam')
+PREVIEW_CAMS = {
+    'main': ((0.95, 1.8, 3.9), (-0.55, 1.4, 0.3)),
+    'back': ((-0.2, 1.6, 0.9), (-2.6, 1.3, 4.7)),
+    'corner': ((-1.0, 1.6, 2.2), (-5.0, 1.1, 2.0)),
+}
+
+def add_camera(view='main'):
+    cd = bpy.data.cameras.new('cam_' + view)
     cd.sensor_fit = 'VERTICAL'
-    cd.angle_y = math.radians(42)
-    cam = bpy.data.objects.new('cam', cd)
+    cd.angle_y = math.radians(55 if view != 'main' else 42)
+    cam = bpy.data.objects.new('cam_' + view, cd)
     COLL.objects.link(cam)
-    p, t = Vector((0.95, 1.8, 3.9)), Vector((-0.55, 1.4, 0.3))
+    p, t = (Vector(v) for v in PREVIEW_CAMS[view])
     cam.location = CONV @ p
     cam.rotation_euler = ((CONV @ t) - (CONV @ p)).to_track_quat('-Z', 'Y').to_euler()
-    scene.camera = cam
+    return cam
 
 # ---------------------------------------------------------------- bake + export
 def join_group(group, name):
@@ -723,35 +915,39 @@ def export(obs):
 # ---------------------------------------------------------------- main
 build_room()
 build_desk()
+build_back()
 plants = build_plants()
 build_lights()
-add_camera()
+CAMS = {v: add_camera(v) for v in PREVIEW_CAMS}
+scene.camera = CAMS['main']
 presets = [arg('--preset')] if isinstance(arg('--preset'), str) else list(PRESETS)
 
 if arg('--preview'):
     setup_cycles(int(arg('--samples', 24, int)))
     scene.render.resolution_x, scene.render.resolution_y = 960, 600
     scene.cycles.use_denoising = True
+    views = [arg('--view')] if isinstance(arg('--view'), str) else ['main']
     for name in presets:
         apply_preset(name)
-        scene.render.filepath = os.path.join(OUT, f'preview_{name}.png')
-        bpy.ops.render.render(write_still=True)
-        print('[preview] saved', scene.render.filepath, flush=True)
+        for v in views:
+            scene.camera = CAMS[v]
+            scene.render.filepath = os.path.join(OUT, f'preview_{name}_{v}.png')
+            bpy.ops.render.render(write_still=True)
+            print('[preview] saved', scene.render.filepath, flush=True)
 
 if arg('--bake'):
     setup_cycles(SAMPLES)
-    room = join_group('room', 'baked_room')
-    desk = join_group('desk', 'baked_desk')
-    unwrap(room)
-    unwrap(desk)
+    groups = [join_group(g, 'baked_' + g) for g in ('room', 'desk', 'back')]
+    for ob in groups:
+        unwrap(ob)
     for name in presets:
         apply_preset(name)
-        for ob in (room, desk):
+        for ob in groups:
             bake_into(ob, name, RES, SAMPLES)
     default = 'afternoon' if 'afternoon' in presets else presets[0]
-    finalize(room, os.path.join(LIGHT_OUT, f'{default}_baked_room.jpg'))
-    finalize(desk, os.path.join(LIGHT_OUT, f'{default}_baked_desk.jpg'))
-    export([room, desk, plants])
+    for ob in groups:
+        finalize(ob, os.path.join(LIGHT_OUT, f'{default}_{ob.name}.jpg'))
+    export(groups + [plants])
 
 if arg('--save'):
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'studio.blend'))

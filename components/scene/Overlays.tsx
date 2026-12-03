@@ -197,7 +197,7 @@ function Piece({ draw, deps = [], px, size, at, tilt, order, pin, enteredAt, onC
     if (label) setHover(label);
   };
   const out = () => { hovered.current = false; document.body.style.cursor = ''; if (label) setHover(null); };
-  const click = (e: ThreeEvent<MouseEvent>) => { if (view === 'about' && onClick) { e.stopPropagation(); setHover(null); onClick(); } };
+  const click = (e: ThreeEvent<MouseEvent>) => { if (e.delta > 6) return; if (view === 'about' && onClick) { e.stopPropagation(); setHover(null); onClick(); } };
   return (
     <group position={[BOARD[0] + at[0], BOARD[1] + at[1], BOARD[2]]}>
       <group ref={ref} rotation={[0, 0, tilt]}>

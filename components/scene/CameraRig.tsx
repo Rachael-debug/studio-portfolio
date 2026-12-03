@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { OrbitControls } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { VIEWS, type ViewId } from '@/lib/content';
@@ -20,7 +21,7 @@ export function CameraRig() {
   const wide = size.width > 900;
   const phone = size.width <= 600;
 
-  const target = (id: ViewId) => pose(VIEWS[id], id === 'overview');
+  const target = (id: ViewId) => (id === 'look' ? { p: new THREE.Vector3(...VIEWS.look.p), t: new THREE.Vector3(...VIEWS.look.t) } : pose(VIEWS[id], id === 'overview'));
   const pose = (v: { p: [number, number, number]; t: [number, number, number]; s: [number, number, number] }, isOverview: boolean, intro = false) => {
     const s = new THREE.Vector3(...(wide ? v.s : [0, 0, 0]));
     const p = new THREE.Vector3(...v.p), t = new THREE.Vector3(...v.t);
@@ -36,19 +37,29 @@ export function CameraRig() {
 
   const state = useRef({ cp: target(view).p, ct: target(view).t, from: null as null | { p: THREE.Vector3; t: THREE.Vector3 }, dest: target(view), t0: 0 });
   const par = useRef(new THREE.Vector2());
+  // 360 mode: once the camera has arrived, drag-to-look controls take over until another view is chosen.
+  const [lookActive, setLookActive] = useState(false);
+  const lookTarget = useMemo(() => new THREE.Vector3(), []);
 
   // Wider field of view on narrow screens so the room still fits.
   useEffect(() => {
     const cam = camera as THREE.PerspectiveCamera;
     const a = size.width / size.height;
-    cam.fov = a < 1 ? 60 : a < 1.3 ? 50 : 42;
+    cam.fov = view === 'look' ? (a < 1 ? 78 : 62) : a < 1 ? 60 : a < 1.3 ? 50 : 42;
     cam.updateProjectionMatrix();
-  }, [camera, size]);
+  }, [camera, size, view]);
 
   // Start a move whenever the view (or screen width class) changes.
   useEffect(() => {
     const s = state.current;
+    if (lookActive && view !== 'look') {
+      // leaving 360: start the next move from wherever the visitor turned to
+      s.cp.copy(camera.position);
+      s.ct.copy(camera.position).add(camera.getWorldDirection(new THREE.Vector3()));
+      setLookActive(false);
+    }
     s.dest = target(view);
+    if (phase !== 'ready') return; // the intro drives the camera; the move starts once it's done
     if (calm) { s.cp.copy(s.dest.p); s.ct.copy(s.dest.t); s.from = null; }
     else { s.from = { p: s.cp.clone(), t: s.ct.clone() }; s.t0 = performance.now() / 1000; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -56,6 +67,7 @@ export function CameraRig() {
 
   useFrame(() => {
     const s = state.current;
+    if (lookActive) return; // the drag controls are driving
     if (phase !== 'ready') {
       const e = phase === 'intro' ? performance.now() / 1000 - introStart : 0;
       const A = pose(INTRO_POSE, false, true), B = target('overview');
@@ -77,11 +89,30 @@ export function CameraRig() {
       s.cp.y += Math.sin(Math.PI * e) * 0.18;
       if (k === 1) s.from = null;
     }
+    if (view === 'look' && !s.from && s.cp.distanceTo(s.dest.p) < 0.05) {
+      // arrived at the 360 spot: hand over to the drag controls, pivoting just in front of the camera
+      camera.position.copy(s.cp);
+      lookTarget.copy(s.ct).sub(s.cp).normalize().multiplyScalar(0.05).add(s.cp);
+      camera.lookAt(lookTarget);
+      setLookActive(true);
+      return;
+    }
     if (!calm) par.current.lerp(pointer, 0.05);
-    const amt = view === 'overview' ? 0.18 : 0.025;
+    const amt = view === 'overview' ? 0.18 : view === 'look' ? 0 : 0.025;
     camera.position.set(s.cp.x + par.current.x * amt, s.cp.y + par.current.y * amt * 0.5, s.cp.z);
     camera.lookAt(s.ct);
   });
 
-  return null;
+  return lookActive ? (
+    <OrbitControls
+      target={lookTarget}
+      enableZoom={false}
+      enablePan={false}
+      rotateSpeed={-0.35} // drag the room the way you'd drag a photo
+      enableDamping
+      dampingFactor={0.08}
+      minPolarAngle={Math.PI * 0.2}
+      maxPolarAngle={Math.PI * 0.8}
+    />
+  ) : null;
 }

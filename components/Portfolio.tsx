@@ -265,6 +265,13 @@ export default function Portfolio() {
             <ol className="steps">{PROCESS.map((s) => <li key={s.step}><b>{s.step}</b><span>{s.text}</span></li>)}</ol>
           </section>
         )}
+        {view === 'look' && (
+          <section>
+            <h2>Look around</h2>
+            <p>Drag to turn and look anywhere in the studio. Click something to visit it: the monitor, the pinboard, the sticky notes, the calendar, the photos or the wall clock.</p>
+            <div className="row"><button className="btn" onClick={() => go('overview')}>Back to the desk</button></div>
+          </section>
+        )}
         {view === 'contact' && (
           <section>
             <h2>Let&apos;s talk</h2>

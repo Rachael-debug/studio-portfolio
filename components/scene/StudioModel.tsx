@@ -15,6 +15,7 @@ const sway = { value: 0 };
 
     baked_room    walls, floor, window, blinds, rug      lighting baked into textures
     baked_desk    furniture and everything on the desk    lighting baked into textures
+    baked_back    back wall, reading corner, ceiling       lighting baked into textures
     live_plants   ivy and grass, vertex coloured           lit live by the scene lights
 
   Each baked mesh has four lighting textures (morning, afternoon, evening, night) in
@@ -59,7 +60,7 @@ function useLightMaps(mesh: string) {
 export function StudioModel({ url = MODEL_URL }: { url?: string }) {
   const { scene } = useGLTF(url);
   const { light } = useStudio();
-  const maps = { baked_room: useLightMaps('baked_room'), baked_desk: useLightMaps('baked_desk') };
+  const maps = { baked_room: useLightMaps('baked_room'), baked_desk: useLightMaps('baked_desk'), baked_back: useLightMaps('baked_back') };
 
   const materials = useMemo(() => {
     const out: THREE.ShaderMaterial[] = [];
@@ -67,7 +68,7 @@ export function StudioModel({ url = MODEL_URL }: { url?: string }) {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       const old = mesh.material as THREE.MeshStandardMaterial;
-      if (mesh.name === 'baked_room' || mesh.name === 'baked_desk') {
+      if (mesh.name in maps) {
         const m = new THREE.ShaderMaterial({
           ...blendShader,
           uniforms: { mapA: { value: null }, mapB: { value: null }, mixT: { value: 0 } },
@@ -101,7 +102,7 @@ export function StudioModel({ url = MODEL_URL }: { url?: string }) {
   useFrame(({ clock }) => {
     sway.value = clock.elapsedTime;
     for (const m of materials) {
-      const set = maps[m.userData.mesh as 'baked_room' | 'baked_desk'];
+      const set = maps[m.userData.mesh as keyof typeof maps];
       m.uniforms.mapA.value = set[light.a];
       m.uniforms.mapB.value = set[light.b];
       m.uniforms.mixT.value = light.t;
@@ -112,4 +113,4 @@ export function StudioModel({ url = MODEL_URL }: { url?: string }) {
 }
 
 useGLTF.preload(MODEL_URL);
-useTexture.preload(PRESETS.flatMap((p) => [lightUrl(p, 'baked_room'), lightUrl(p, 'baked_desk')]));
+useTexture.preload(PRESETS.flatMap((p) => ['baked_room', 'baked_desk', 'baked_back'].map((m) => lightUrl(p, m))));

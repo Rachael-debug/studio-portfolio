@@ -183,6 +183,35 @@ function Steam() {
   );
 }
 
+/* The sky outside the window, following the time of day (stars at night). */
+function Sky() {
+  const { light } = useStudio();
+  const mat = useMemo(() => new THREE.ShaderMaterial({
+    uniforms: { uTop: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uStars: { value: 0 } },
+    vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uTop; uniform vec3 uLow; uniform float uStars; varying vec2 vUv;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      void main() {
+        vec3 c = mix(uLow, uTop, smoothstep(0.15, 0.95, vUv.y));
+        vec2 g = floor(vUv * vec2(160.0, 140.0));
+        float star = step(0.992, hash(g)) * smoothstep(0.35, 0.8, vUv.y) * uStars;
+        gl_FragColor = vec4(c + star * 0.9, 1.0);
+      }`,
+    toneMapped: false,
+  }), []);
+  useFrame(() => {
+    mat.uniforms.uTop.value.setRGB(...light.skyTop);
+    mat.uniforms.uLow.value.setRGB(...light.skyLow);
+    mat.uniforms.uStars.value = light.stars;
+  });
+  return (
+    <mesh position={[2.6, 1.9, 2.75]} rotation={[0, -Math.PI / 2, 0]} material={mat} raycast={() => null}>
+      <planeGeometry args={[4.5, 3.4]} />
+    </mesh>
+  );
+}
+
 /* Bright cores for the lamp bulb and the monitor light bar, so bloom has something to catch. */
 function Glows() {
   const { light } = useStudio();
@@ -191,8 +220,18 @@ function Glows() {
     return new THREE.Vector3(0, -0.075, 0).applyMatrix4(m).toArray() as V3;
   }, []);
   const lamp = useMemo(() => new THREE.Color('#ffd59a').multiplyScalar(0.25 + 5 * light.lamp), [light.lamp]);
+  const pendant = useMemo(() => new THREE.Color('#ffd59a').multiplyScalar(0.3 + 5 * light.pendant), [light.pendant]);
+  const floor = useMemo(() => new THREE.Color('#ffd59a').multiplyScalar(0.3 + 5 * light.floorLamp), [light.floorLamp]);
   return (
     <>
+      <mesh position={[-2.2, 2.43, 3.0]} raycast={() => null}>
+        <sphereGeometry args={[0.045, 16, 12]} />
+        <meshBasicMaterial color={pendant} toneMapped={false} />
+      </mesh>
+      <mesh position={[-3.98, 1.81, 1.76]} raycast={() => null}>
+        <sphereGeometry args={[0.035, 16, 12]} />
+        <meshBasicMaterial color={floor} toneMapped={false} />
+      </mesh>
       <mesh position={lampPos} raycast={() => null}>
         <sphereGeometry args={[0.02, 16, 12]} />
         <meshBasicMaterial color={lamp} toneMapped={false} />
@@ -220,7 +259,7 @@ function WallClock() {
       position={[-1.86, 2.16, 0.012]}
       onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); setOver(true); setHover('Play the day'); }}
       onPointerOut={() => { setOver(false); setHover(null); }}
-      onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); setHover(null); playDay(); }}
+      onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); if (e.delta > 6) return; setHover(null); playDay(); }}
     >
       <mesh position={[0.008, -0.012, 0]}>
         <circleGeometry args={[0.142, 48]} />
@@ -269,6 +308,7 @@ export function Ambience() {
   const calm = useRef(typeof window !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
   return (
     <>
+      <Sky />
       <SunBeam />
       {!calm.current && <Dust count={phone ? 260 : 700} />}
       {!calm.current && <Steam />}

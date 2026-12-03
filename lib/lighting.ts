@@ -58,15 +58,20 @@ type LiveLight = {
   lamp: number;   // desk lamp bulb glow: 0 off, 1 on
   sunDir: Rgb;    // direction the sunlight comes FROM (matches PRESETS sun_dir in blender/build_studio.py)
   beam: number;   // strength of the visible light shaft and the dust caught in it
+  pendant: number;   // ceiling pendant glow: 0 off, 1 on
+  floorLamp: number; // reading-corner floor lamp glow
+  skyTop: Rgb;       // sky seen through the window
+  skyLow: Rgb;
+  stars: number;
 };
 
 const hex = (h: string): Rgb => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as Rgb;
 
 const LIVE: Record<Preset, LiveLight> = {
-  morning: { bg: hex('#2a2a2c'), sky: hex('#e8efff'), skyI: 1.3, sun: hex('#fff2e0'), sunI: 2.2, paper: [1.06, 1.07, 1.1], bulbs: 0, lamp: 0, sunDir: [3.0, 1.7, 3.0], beam: 1 },
-  afternoon: { bg: hex('#241f1b'), sky: hex('#ffe9d2'), skyI: 1.1, sun: hex('#ffc98f'), sunI: 2.2, paper: [1, 1, 1], bulbs: 1, lamp: 1, sunDir: [3.0, 1.2, 3.9], beam: 1 },
-  evening: { bg: hex('#21160f'), sky: hex('#ffcaa0'), skyI: 0.8, sun: hex('#ff8a45'), sunI: 1.8, paper: [0.96, 0.82, 0.72], bulbs: 1, lamp: 1, sunDir: [3.0, 0.55, 3.6], beam: 0.85 },
-  night: { bg: hex('#120f10'), sky: hex('#8090c0'), skyI: 0.35, sun: hex('#9fb6ff'), sunI: 0.4, paper: [0.47, 0.43, 0.43], bulbs: 1, lamp: 1, sunDir: [3.0, 1.6, 3.4], beam: 0.18 },
+  morning: { bg: hex('#2a2a2c'), sky: hex('#e8efff'), skyI: 1.3, sun: hex('#fff2e0'), sunI: 2.2, paper: [1.06, 1.07, 1.1], bulbs: 0, lamp: 0, sunDir: [3.0, 1.7, 3.0], beam: 1, pendant: 0, floorLamp: 0, skyTop: hex('#8fbbe9'), skyLow: hex('#f3e6d4'), stars: 0 },
+  afternoon: { bg: hex('#241f1b'), sky: hex('#ffe9d2'), skyI: 1.1, sun: hex('#ffc98f'), sunI: 2.2, paper: [1, 1, 1], bulbs: 1, lamp: 1, sunDir: [3.0, 1.2, 3.9], beam: 1, pendant: 0, floorLamp: 0.4, skyTop: hex('#78a9e0'), skyLow: hex('#ffdcb2'), stars: 0 },
+  evening: { bg: hex('#21160f'), sky: hex('#ffcaa0'), skyI: 0.8, sun: hex('#ff8a45'), sunI: 1.8, paper: [0.96, 0.82, 0.72], bulbs: 1, lamp: 1, sunDir: [3.0, 0.55, 3.6], beam: 0.85, pendant: 1, floorLamp: 1, skyTop: hex('#45397a'), skyLow: hex('#ff9656'), stars: 0.15 },
+  night: { bg: hex('#120f10'), sky: hex('#8090c0'), skyI: 0.35, sun: hex('#9fb6ff'), sunI: 0.4, paper: [0.47, 0.43, 0.43], bulbs: 1, lamp: 1, sunDir: [3.0, 1.6, 3.4], beam: 0.18, pendant: 1, floorLamp: 1, skyTop: hex('#070c1d'), skyLow: hex('#1c2645'), stars: 1 },
 };
 
 const lerp = (x: number, y: number, t: number) => x + (y - x) * t;
@@ -89,6 +94,11 @@ export function lightingAt(hour: number): Lighting {
     lamp: lerp(A.lamp, B.lamp, t),
     sunDir: lerp3(A.sunDir, B.sunDir, t),
     beam: lerp(A.beam, B.beam, t),
+    pendant: lerp(A.pendant, B.pendant, t),
+    floorLamp: lerp(A.floorLamp, B.floorLamp, t),
+    skyTop: lerp3(A.skyTop, B.skyTop, t),
+    skyLow: lerp3(A.skyLow, B.skyLow, t),
+    stars: lerp(A.stars, B.stars, t),
   };
 }
 

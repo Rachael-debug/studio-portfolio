@@ -51,6 +51,16 @@ If an image can't load, the monitor and polaroid fall back to a coloured card wi
 - **Play the day**: click the wall clock (or the button by the time slider) and the studio runs through
   24 hours in about nine seconds, then returns to the visitor's own time.
 
+## 360 look-around
+
+The **360** button stands the camera in the middle of the room and hands over to drag-to-look
+controls (`CameraRig.tsx`): drag (or swipe) to turn, and click anything to visit it. Choosing any
+other section flies the camera there from wherever the visitor was looking. The whole room is built
+and baked for this: the back wall (door, bookshelf, sideboard with a record player, prints), the
+reading corner (sofa, arc floor lamp, side table, kilim rug, gallery), the ceiling with beams and a
+pendant, and a sky outside the window that follows the time of day. In Blender these are the `back`
+group (`build_back()` in `blender/build_studio.py`), baked to `baked_back`.
+
 ## Sound
 
 Everything you hear is synthesised in the browser with the Web Audio API (`lib/sound.ts`), so there are

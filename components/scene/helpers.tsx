@@ -85,7 +85,7 @@ export function Hotspot({ to, label, children, onSelect }: { to: ViewId; label: 
     <group
       onPointerOver={(e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); setOver(true); if (active) setHover(label); }}
       onPointerOut={() => { setOver(false); setHover(null); }}
-      onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); if (active) { setHover(null); onSelect?.(); go(to); } }}
+      onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); if (e.delta > 6) return; /* a drag, not a click */ if (active) { setHover(null); onSelect?.(); go(to); } }}
     >
       {children}
     </group>
