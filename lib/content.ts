@@ -4,16 +4,16 @@
 export const OWNER = {
   name: 'Rachael Akinfoyewa',
   firstName: 'Rachael',
-  role: 'Frontend engineer & UI/UX designer',
-  posterLines: ['Frontend engineer', 'UI/UX & graphic design'],
+  role: 'Design engineer & UI/UX designer',
+  posterLines: ['Design engineer', 'UI/UX & graphic design'],
   email: 'iakinfoyewa@gmail.com',
   phone: '0703-285-2355',
   phoneHref: 'tel:+2347032852355',
   github: { label: '@Rachael-debug', href: 'https://github.com/Rachael-debug' },
   linkedin: { label: '@rachael-akinfoyewa', href: 'https://www.linkedin.com/in/rachael-akinfoyewa/' },
-  resume: 'https://builtbyiyanu.vercel.app/assets/Rachael-Resume-A-4eacbc3c.pdf',
+  resume: '/Rachael Akinfoyewa - Design Engineer Resume.pdf',
   /** Your photo on the About pinboard. For launch, copy it to public/ and point here, e.g. '/me.jpg'. */
-  photo: 'https://builtbyiyanu.vercel.app/assets/profile-pic-1d253970.jpg',
+  photo: '/profile-pic.jpg',
   contactText: "I'd love to hear about your venture and talk about working together.",
 };
 
@@ -45,7 +45,7 @@ export type Project = {
   embed?: boolean;
 };
 
-const SHOTS = 'https://builtbyiyanu.vercel.app/assets/';
+const SHOTS = '/website-images/';
 
 // Your projects from builtbyiyanu.vercel.app. The one-line descriptions are drafts: rewrite them in your own words.
 export const PROJECTS: Project[] = [
@@ -56,7 +56,7 @@ export const PROJECTS: Project[] = [
     tags: ['Next.js', 'React', 'TypeScript', 'Tailwind CSS', 'Sanity CMS', 'UI/UX'],
     color: '#1f7a55',
     url: 'https://www.emeraldbooksng.com/',
-    image: SHOTS + 'emeraldbooks-011d9dd9.png',
+    image: SHOTS + 'emeraldbooks.png',
   },
    {
     title: 'Omahray Portfolio',
@@ -65,7 +65,7 @@ export const PROJECTS: Project[] = [
     tags: ['Next.js', 'React', 'TypeScript', 'Tailwind CSS', 'UI/UX', 'GSAP'],
     color: '#1f7a55',
     url: 'https://omahray.vercel.app/',
-    image: SHOTS + 'emeraldbooks-011d9dd9.png',
+    image: SHOTS + 'omahray.png',
   },
   {
     title: 'LafiaMoms',
@@ -74,7 +74,16 @@ export const PROJECTS: Project[] = [
     tags: ['React', 'TypeScript', 'Tailwind', 'UI/UX'],
     color: '#c2557a',
     url: 'https://www.lafiamoms.com/',
-    image: SHOTS + 'lafiamoms-74c7288c.png',
+    image: SHOTS + 'lafiamoms.png',
+  },
+  {
+    title: 'Planly',
+    meta: 'Website · UI/UX and front end',
+    text: 'Designed and built the Planly website, from the interface design through to a responsive React build.',
+    tags: ['React', 'TypeScript', 'Tailwind', 'UI/UX', 'GSAP', 'Three.js'],
+    color: '#c2557a',
+    url: 'https://www.planlyhq.com/',
+    image: SHOTS + 'planly.png',
   },
  
   {
@@ -84,7 +93,7 @@ export const PROJECTS: Project[] = [
     tags: ['WordPress', 'UI/UX', 'Slice WP', 'Credo integration', 'Elementor'],
     color: '#2f5d8a',
     url: 'https://healthassur.com/',
-    image: SHOTS + 'locationfinder-9bdac2cb.png',
+    image: SHOTS + '/healthassur.png',
   },
   // {
   //   title: 'Location Finder',
@@ -173,14 +182,14 @@ export const NOTES: Record<string, string[]> = {
 
 export const ABOUT = {
   heading: `Hi, I'm ${OWNER.firstName}`,
-  text: "I'm a frontend engineer who started in graphic design and UI/UX. I build in React, TypeScript and Tailwind CSS, and I care as much about how a page feels as how it's coded: user-friendly design, responsive builds, sharp details.",
+  text: "I'm a Design engineer who started in graphic design and UI/UX. I build in Next.js, TypeScript and Tailwind CSS, and I care as much about how a page feels as how it's coded: user-friendly design, responsive builds, sharp details.",
   // Pinned as paper tags on the board, and listed in the panel.
-  skills: ['React', 'TypeScript', 'Tailwind CSS', 'Sanity CMS', 'Figma', 'Illustrator', 'Photoshop', 'Git & GitHub'],
+  skills: ['Next.js', 'TypeScript', 'Tailwind CSS', 'Sanity CMS', 'Figma', 'Illustrator', 'Photoshop', 'Git & GitHub'],
   // The handwritten sticky note on the board.
   note: 'Started in graphic design. Now I build what I design.',
   // Caption under your photo.
   photoCaption: "that's me!",
-  footnote: 'Frontend engineer, UI/UX designer and graphic designer.',
+  footnote: 'Design engineer, UI/UX designer and graphic designer.',
 };
 
 // Wall calendar decoration. month is 0-based (11 = December). Circle the days you're free for calls.

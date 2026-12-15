@@ -273,8 +273,8 @@ export default function Portfolio() {
       <div className="panel" data-show={phase === 'ready'}>
         {view === 'overview' && (
           <section>
-            <h1>Come into the studio</h1>
-            <p>I design and build websites that are easy to use and look good on every screen. Drag to look around the studio, and click the monitor, the photos, the pinboard, the sticky notes or the calendar to visit them.</p>
+            <h1>Welcome to my studio</h1>
+            <p>I'm a designer and developer passionate about creating thoughtful digital experiences. I bring together design, creativity, and technology to build websites that are intuitive, functional, and visually engaging.</p>
             <div className="row">
               <button className="btn main" onClick={() => go('work')}>See my work</button>
               <button className="btn" onClick={() => go('contact')}>Book a call</button>
